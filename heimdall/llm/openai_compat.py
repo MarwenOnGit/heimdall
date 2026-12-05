@@ -23,6 +23,9 @@ import httpx
 from heimdall.llm.base import LLMError, Message, Response, extract_json, schema_instruction
 
 _RETRYABLE = {429, 500, 502, 503, 504}
+# A 429 for a used-up daily allowance (Gemini: "exceeded your current quota",
+# OpenRouter: "free-models-per-day"): retrying only spends more of it.
+_FINAL_429 = ("quota", "per-day")
 
 
 def _retry_after(response: httpx.Response, attempt: int, longest: float) -> float:
@@ -70,7 +73,8 @@ class OpenAICompatLLM:
         client = httpx.Client(
             base_url=base_url.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
-            timeout=120,
+            # Free models can take minutes to answer a long prompt.
+            timeout=300,
         )
         return cls(model, client, **options)
 
@@ -89,7 +93,10 @@ class OpenAICompatLLM:
                 response = self._client.post("/chat/completions", json=body)
             except httpx.HTTPError as e:
                 raise LLMError(f"LLM API could not be reached: {e}") from e
-            if response.status_code in _RETRYABLE and attempt < self._max_retries:
+            final = response.status_code == 429 and any(
+                w in response.text.lower() for w in _FINAL_429
+            )
+            if response.status_code in _RETRYABLE and not final and attempt < self._max_retries:
                 self._sleep(_retry_after(response, attempt, self._max_wait))
                 continue
             if response.status_code >= 400:

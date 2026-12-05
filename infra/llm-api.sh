@@ -5,6 +5,9 @@
 #   HEIMDALL_LLM_API_KEY=... infra/llm-api.sh <base-url> <model> [seconds-between-requests]
 #   infra/llm-api.sh --remove
 #
+# For a reasoning model, HEIMDALL_LLM_MAX_TOKENS (its thinking counts against
+# it; default 4000) and HEIMDALL_LLM_EFFORT (low, medium, high) can be set too.
+#
 # The key is read from the environment, never from the command line, and is
 # stored only in the Secret `heimdall-llm` in the cluster. Run `make up`
 # afterwards: it switches the provider and restarts Heimdall.
@@ -32,6 +35,8 @@ k -n heimdall create secret generic heimdall-llm \
   --from-literal=base_url="$1" \
   --from-literal=model="$2" \
   --from-literal=min_interval_seconds="${3:-0}" \
+  --from-literal=max_tokens="${HEIMDALL_LLM_MAX_TOKENS:-4000}" \
+  ${HEIMDALL_LLM_EFFORT:+--from-literal=effort="$HEIMDALL_LLM_EFFORT"} \
   --from-file=api_key=<(printf '%s' "$HEIMDALL_LLM_API_KEY") \
   --dry-run=client -o yaml | k apply -f - >/dev/null
 log "hosted model set to $2 at $1; run 'make up' to switch Heimdall to it"

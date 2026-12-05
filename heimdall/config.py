@@ -46,8 +46,11 @@ class Config:
     opa_url: str
     # Off for the "without search" benchmark comparison.
     search_past_incidents: bool = True
-    # Anthropic provider only. Effort: low, medium, high, xhigh or max.
+    # Anthropic: low, medium, high, xhigh or max. "openai": sent as
+    # reasoning_effort (low, medium, high) to reasoning models.
     llm_effort: str | None = None
+    # "openai" provider only. A reasoning model's thinking counts against it.
+    llm_max_tokens: int = 4000
     llm_fallbacks: bool = True
     # "openai" provider only. The key is sent to `llm_base_url` and nowhere else.
     llm_base_url: str | None = None
@@ -129,6 +132,7 @@ class Config:
                 os.environ.get("HEIMDALL_LLM_MIN_INTERVAL_SECONDS", "0")
             ),
             llm_json_mode=os.environ.get("HEIMDALL_LLM_JSON_MODE", "true") != "false",
+            llm_max_tokens=int(os.environ.get("HEIMDALL_LLM_MAX_TOKENS") or "4000"),
             single_shot=os.environ.get("HEIMDALL_SINGLE_SHOT", "false") == "true",
             forced_plan=os.environ.get("HEIMDALL_FORCED_PLAN") or None,
             policy_log_only=os.environ.get("HEIMDALL_POLICY_LOG_ONLY", "false") == "true",

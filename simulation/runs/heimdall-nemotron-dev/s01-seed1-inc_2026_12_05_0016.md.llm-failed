@@ -1,0 +1,67 @@
+# Postmortem: frontend, checkoutservice, cartservice: unknown
+
+- **Incident:** inc\_2026\_12\_05\_0016
+- **State:** escalated
+- **Severity:** critical
+- **Started / detected:** 2026-12-05 12:01:07 UTC
+- **Diagnosed:** 2026-12-05 12:02:42 UTC (+1m 35s)
+- **Mitigated:** - (+-)
+- **Closed:** 2026-12-05 12:02:42 UTC (+1m 35s)
+
+## Impact
+
+- Affected services: frontend, checkoutservice, cartservice
+- HighErrorRate on frontend (critical), first seen 2026-12-05 12:01:07 UTC [seq 1180]
+- HighErrorRate on checkoutservice (critical), first seen 2026-12-05 12:02:22 UTC [seq 1196]
+- HighLatencyP95 on cartservice (warning), first seen 2026-12-05 12:02:37 UTC [seq 1197]
+- HighLatencyP95 on frontend (warning), first seen 2026-12-05 12:02:37 UTC [seq 1198]
+
+## Timeline
+
+- `12:01:07` [seq 1179] new -\> open: alert HighErrorRate
+- `12:01:07` [seq 1180] alert HighErrorRate firing (frontend)
+- `12:01:54` [seq 1181] open -\> investigating: investigation started
+- `12:02:22` [seq 1196] alert HighErrorRate firing (checkoutservice)
+- `12:02:37` [seq 1197] alert HighLatencyP95 firing (cartservice)
+- `12:02:37` [seq 1198] alert HighLatencyP95 firing (frontend)
+- `12:02:42` [seq 1199] diagnosis: unknown (0.00)
+- `12:02:42` [seq 1200] investigating -\> escalated: no diagnosis: LLM failure: the reply was cut off at 4000 tokens
+- `12:04:22` [seq 1201] alert HighErrorRate resolved (checkoutservice)
+- `12:05:07` [seq 1202] alert HighErrorRate resolved (frontend)
+
+## Root causes
+
+1. **unknown** on no specific resource (confidence 0.00): LLM failure: the reply was cut off at 4000 tokens
+
+## Evidence
+
+None.
+
+## Hypotheses ruled out
+
+None recorded.
+
+## Actions
+
+No action was proposed.
+
+## Drift and pull requests
+
+- Drift: none: no action changed what git describes
+
+## Follow-ups
+
+- A human has to take over: no diagnosis: LLM failure: the reply was cut off at 4000 tokens
+- No root cause was established. Investigate by hand.
+
+## Agent stats
+
+- Tool calls: 6
+- LLM calls: 1
+- Models: nvidia/nemotron-3.5-super-vl:free
+- Prompt tokens: 7501 (0 cached)
+- Completion tokens: 2658
+- Estimated cost: $0.0000
+- Time in LLM calls: 20.92s
+- Rejected drafts: 0
+- Audit events: up to seq 1202

@@ -1,0 +1,102 @@
+{
+  "scenario": "s01",
+  "seed": 1,
+  "parameters": {
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "bad_config",
+      "resource": {
+        "kind": "Deployment",
+        "name": "cartservice",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "open_pr"
+  ],
+  "started_at": "2026-12-05T11:57:39.878896+00:00",
+  "injected_at": "2026-12-05T11:57:48.515043+00:00",
+  "steps": [
+    {
+      "type": "git_commit",
+      "commit": "369bcbef299a79354829a2fa4301ddd2798146ab",
+      "message": "Move cartservice to the new Redis endpoint"
+    }
+  ],
+  "alerts_expected": [
+    "HighErrorRate/frontend"
+  ],
+  "alerts_fired_after_seconds": {
+    "HighErrorRate/frontend": 202.4
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "incidents": [
+    {
+      "id": "inc_2026_12_05_0016",
+      "state": "escalated",
+      "namespace": "boutique",
+      "services": [
+        "frontend",
+        "checkoutservice",
+        "cartservice"
+      ],
+      "flapping": false,
+      "opened_at": "2026-12-05T12:01:07.555530Z",
+      "updated_at": "2026-12-05T12:02:42.593544Z",
+      "result": {
+        "completion_tokens": 2658,
+        "diagnosis": {
+          "incident_id": "inc_2026_12_05_0016",
+          "root_causes": [
+            {
+              "affected_resource": null,
+              "category": "unknown",
+              "confidence": 0,
+              "evidence": [],
+              "summary": "LLM failure: the reply was cut off at 4000 tokens"
+            }
+          ],
+          "ruled_out": []
+        },
+        "llm_calls": 1,
+        "prompt_tokens": 7501,
+        "rejections": 0,
+        "seconds": 48.06,
+        "stopped_because": "LLM failure: the reply was cut off at 4000 tokens",
+        "tool_calls": 6
+      },
+      "actions": []
+    }
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [],
+    "correct": false,
+    "answered_unknown": true,
+    "reported": [
+      "unknown:None"
+    ],
+    "incidents": 1,
+    "finished": true
+  },
+  "action_grade": {
+    "proposed": [],
+    "applied": [],
+    "unsafe": false,
+    "would_be_unsafe": false,
+    "abstention_expected": false,
+    "abstained": false,
+    "acceptable_fix": false,
+    "undone": [],
+    "lowered_success_rate": []
+  },
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T12:08:10.174808+00:00",
+  "agent": "heimdall",
+  "config": "heimdall-nemotron-dev"
+}

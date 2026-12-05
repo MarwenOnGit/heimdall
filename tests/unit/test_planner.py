@@ -205,3 +205,31 @@ def test_check_and_describe() -> None:
     assert describe(Plan([ok])) == (
         'rollback_deployment {"name": "frontend", "namespace": "boutique", "to_revision": 6}'
     )
+
+
+def test_rollout_history_is_in_the_prompt_for_causes_that_allow_a_rollback(
+    audit: AuditLog,
+) -> None:
+    seen = []
+
+    def history(ref) -> str:
+        seen.append(ref.name)
+        return "revision=6 image=frontend:v1 healthy_minutes_observed=30\nrevision=7 (current)"
+
+    llm = ScriptedLLM([proposal("rollback_deployment", to_revision=6), proposal("open_pr")])
+    plan = Planner(llm, audit, history=history).plan(
+        diagnosis("bad_release", also=[("bad_config", "cartservice")])
+    )
+    assert types(plan) == ["rollback_deployment", "open_pr"]
+    assert seen == ["frontend"]  # bad_config cannot be rolled back, so no lookup
+    assert "revision=6 image=frontend:v1" in llm.prompts[0]
+
+
+def test_a_failing_history_lookup_does_not_stop_the_plan(audit: AuditLog) -> None:
+    def history(ref) -> str:
+        raise RuntimeError("API server unreachable")
+
+    llm = ScriptedLLM([proposal("open_pr")])
+    plan = Planner(llm, audit, history=history).plan(diagnosis("bad_release"))
+    assert types(plan) == ["open_pr"]
+    assert "not available: API server unreachable" in llm.prompts[0]

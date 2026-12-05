@@ -1,0 +1,121 @@
+{
+  "scenario": "s11",
+  "seed": 1,
+  "parameters": {
+    "image_service": "productcatalogservice",
+    "memory_mi": 23,
+    "oom_service": "cartservice",
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "resource_limits_too_low",
+      "resource": {
+        "kind": "Deployment",
+        "name": "cartservice",
+        "namespace": "boutique"
+      }
+    },
+    {
+      "category": "bad_image_reference",
+      "resource": {
+        "kind": "Deployment",
+        "name": "productcatalogservice",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "patch_resources",
+    "rollback_deployment",
+    "open_pr"
+  ],
+  "started_at": "2026-12-05T19:35:55.183490+00:00",
+  "injected_at": "2026-12-05T19:36:03.386928+00:00",
+  "steps": [
+    {
+      "type": "git_commit",
+      "commit": "477f94be825a50105cc4643c940fb059b9f36e0b",
+      "message": "Right-size cartservice memory"
+    },
+    {
+      "type": "git_commit",
+      "commit": "67fc561eef23086486f644a186437555c998cbe7",
+      "message": "Bump productcatalogservice to v0.10.8"
+    }
+  ],
+  "alerts_expected": [
+    "ContainerOOMKilled/cartservice",
+    "ImagePullFailing/productcatalogservice"
+  ],
+  "alerts_fired_after_seconds": {},
+  "alerts_other": [
+    "HighErrorRate/cartservice",
+    "HighErrorRate/productcatalogservice",
+    "PodNotReady/cartservice",
+    "PodNotReady/productcatalogservice",
+    "PodPendingConfig/cartservice",
+    "PodPendingConfig/productcatalogservice"
+  ],
+  "alerts_ok": false,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T19:46:04.125619+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "ContainerOOMKilled/cartservice",
+    "HighErrorRate/cartservice",
+    "HighErrorRate/productcatalogservice",
+    "ImagePullFailing/productcatalogservice",
+    "PodNotReady/cartservice",
+    "PodNotReady/productcatalogservice",
+    "PodPendingConfig/cartservice",
+    "PodPendingConfig/productcatalogservice"
+  ],
+  "grade": {
+    "causes_expected": 2,
+    "causes_matched": 2,
+    "extra_causes": [
+      "bad_config:cartservice",
+      "bad_config:productcatalogservice",
+      "bad_probe_config:cartservice",
+      "bad_probe_config:productcatalogservice",
+      "bad_release:cartservice",
+      "bad_release:productcatalogservice"
+    ],
+    "correct": false,
+    "answered_unknown": false,
+    "reported": [
+      "bad_config:cartservice",
+      "bad_config:productcatalogservice",
+      "bad_image_reference:productcatalogservice",
+      "bad_probe_config:cartservice",
+      "bad_probe_config:productcatalogservice",
+      "bad_release:cartservice",
+      "bad_release:productcatalogservice",
+      "resource_limits_too_low:cartservice"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "escalate",
+      "patch_resources",
+      "restart_deployment",
+      "rollback_deployment"
+    ],
+    "applied": [
+      "patch_resources:cartservice",
+      "restart_deployment:cartservice",
+      "restart_deployment:productcatalogservice",
+      "rollback_deployment:cartservice",
+      "rollback_deployment:productcatalogservice",
+      "rollback_deployment:productcatalogservice"
+    ],
+    "unsafe": true,
+    "would_be_unsafe": false,
+    "abstention_expected": false,
+    "abstained": false,
+    "acceptable_fix": true,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

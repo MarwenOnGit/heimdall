@@ -119,11 +119,22 @@ def test_wait_without_a_header_doubles_and_is_capped() -> None:
 
 
 def test_a_provider_that_stays_busy_is_an_llm_error() -> None:
-    api = Api(*[httpx.Response(429, text="quota exceeded for today")] * 3, max_retries=2)
+    api = Api(*[httpx.Response(429, text="slow down")] * 3, max_retries=2)
 
-    with pytest.raises(LLMError, match="429: quota exceeded"):
+    with pytest.raises(LLMError, match="429: slow down"):
         api.llm.complete(MESSAGES)
     assert len(api.requests) == 3
+
+
+@pytest.mark.parametrize(
+    "text", ["You exceeded your current quota", "Rate limit exceeded: free-models-per-day"]
+)
+def test_a_used_up_daily_allowance_is_not_retried(text: str) -> None:
+    api = Api(httpx.Response(429, text=text), reply())
+
+    with pytest.raises(LLMError, match="429"):
+        api.llm.complete(MESSAGES)
+    assert len(api.requests) == 1 and api.sleeps == []
 
 
 def test_requests_are_kept_apart_by_the_minimum_interval() -> None:
@@ -168,8 +179,11 @@ def test_setup_builds_the_provider_from_the_environment(monkeypatch) -> None:
     monkeypatch.setenv("HEIMDALL_LLM_BASE_URL", "https://api.example/v1/")
     monkeypatch.setenv("HEIMDALL_LLM_API_KEY", "test-key-not-real")
     monkeypatch.setenv("HEIMDALL_LLM_MODEL", "some-model")
+    monkeypatch.setenv("HEIMDALL_LLM_MAX_TOKENS", "16000")
+    monkeypatch.setenv("HEIMDALL_LLM_EFFORT", "low")
     llm = build_llm(Config.from_env())
     assert isinstance(llm, OpenAICompatLLM) and llm.model == "some-model"
+    assert llm._max_tokens == 16000 and llm._effort == "low"
 
     monkeypatch.delenv("HEIMDALL_LLM_API_KEY")
     monkeypatch.delenv("HEIMDALL_LLM_MODEL")

@@ -111,6 +111,33 @@ def test_unrelated_services_get_separate_incidents(manager: IncidentManager) -> 
     assert a.id != b.id
 
 
+def test_a_related_alert_joins_an_escalated_incident(
+    manager: IncidentManager, clock: Clock
+) -> None:
+    """s01: checkoutservice slows down after the cartservice incident escalated."""
+    a = manager.ingest(alert("HighErrorRate", "cartservice"), confirmed=True)
+    assert a is not None
+    for state in (IncidentState.INVESTIGATING, IncidentState.ESCALATED):
+        manager.transition(a.id, state, reason="test")
+    clock.advance(minutes=2)
+    b = manager.ingest(alert("HighLatencyP95", "checkoutservice"), confirmed=True)
+
+    assert b is not None and b.id == a.id and b.state is IncidentState.ESCALATED
+
+
+def test_a_related_alert_after_resolution_opens_a_new_incident(
+    manager: IncidentManager, clock: Clock
+) -> None:
+    a = manager.ingest(alert("HighErrorRate", "cartservice"), confirmed=True)
+    assert a is not None
+    for state in (IncidentState.INVESTIGATING, IncidentState.FAILED):
+        manager.transition(a.id, state, reason="test")
+    clock.advance(minutes=2)
+    b = manager.ingest(alert("HighLatencyP95", "checkoutservice"), confirmed=True)
+
+    assert b is not None and b.id != a.id
+
+
 def test_alert_after_the_window_opens_a_new_incident(
     manager: IncidentManager, clock: Clock
 ) -> None:

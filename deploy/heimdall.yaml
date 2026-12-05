@@ -70,6 +70,13 @@ spec:
             - name: HEIMDALL_LLM_MIN_INTERVAL_SECONDS
               valueFrom:
                 secretKeyRef: {name: heimdall-llm, key: min_interval_seconds, optional: true}
+            # For reasoning models: their thinking counts against max_tokens.
+            - name: HEIMDALL_LLM_MAX_TOKENS
+              valueFrom:
+                secretKeyRef: {name: heimdall-llm, key: max_tokens, optional: true}
+            - name: HEIMDALL_LLM_EFFORT
+              valueFrom:
+                secretKeyRef: {name: heimdall-llm, key: effort, optional: true}
             - {name: HEIMDALL_OLLAMA_URL, value: "http://ollama.heimdall.svc:11434"}
             # A local model is slow, and a free API tier makes Heimdall wait
             # between requests; give both more time than a paid API needs.
@@ -115,6 +122,9 @@ spec:
             - --server
             - --addr=127.0.0.1:8181
             - --disable-telemetry
+            # A ConfigMap mount also holds ..data and ..<timestamp> copies;
+            # loading those too declares every rule twice.
+            - --ignore=..*
             - /policies
           resources:
             requests: {cpu: 10m, memory: 32Mi}

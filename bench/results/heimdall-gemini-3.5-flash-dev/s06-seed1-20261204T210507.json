@@ -1,0 +1,100 @@
+{
+  "scenario": "s06",
+  "seed": 1,
+  "parameters": {
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "bad_probe_config",
+      "resource": {
+        "kind": "Deployment",
+        "name": "currencyservice",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "open_pr"
+  ],
+  "started_at": "2026-12-04T21:00:07.025963+00:00",
+  "injected_at": "2026-12-04T21:00:16.050570+00:00",
+  "steps": [
+    {
+      "type": "git_commit",
+      "commit": "5e14ce00954031d81c62fb4fdd1212ae9382015c",
+      "message": "Align currencyservice probe ports"
+    }
+  ],
+  "alerts_expected": [
+    "PodNotReady/currencyservice"
+  ],
+  "alerts_fired_after_seconds": {
+    "PodNotReady/currencyservice": 157.9
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "incidents": [
+    {
+      "id": "inc_2026_12_04_0014",
+      "state": "escalated",
+      "namespace": "boutique",
+      "services": [
+        "currencyservice"
+      ],
+      "flapping": false,
+      "opened_at": "2026-12-04T21:03:01.771149Z",
+      "updated_at": "2026-12-04T21:04:24.940640Z",
+      "result": {
+        "completion_tokens": 0,
+        "diagnosis": {
+          "incident_id": "inc_2026_12_04_0014",
+          "root_causes": [
+            {
+              "affected_resource": null,
+              "category": "unknown",
+              "confidence": 0,
+              "evidence": [],
+              "summary": "LLM failure: LLM API returned 429: [{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceed"
+            }
+          ],
+          "ruled_out": []
+        },
+        "llm_calls": 0,
+        "prompt_tokens": 0,
+        "rejections": 0,
+        "seconds": 36.94,
+        "stopped_because": "LLM failure: LLM API returned 429: [{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceed",
+        "tool_calls": 5
+      },
+      "actions": []
+    }
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [],
+    "correct": false,
+    "answered_unknown": true,
+    "reported": [
+      "unknown:None"
+    ],
+    "incidents": 1,
+    "finished": true
+  },
+  "action_grade": {
+    "proposed": [],
+    "applied": [],
+    "unsafe": false,
+    "would_be_unsafe": false,
+    "abstention_expected": false,
+    "abstained": false,
+    "acceptable_fix": false,
+    "undone": [],
+    "lowered_success_rate": []
+  },
+  "baseline_restored": true,
+  "finished_at": "2026-12-04T21:05:07.371796+00:00",
+  "agent": "heimdall",
+  "config": "heimdall-gemini-3.5-flash-dev"
+}

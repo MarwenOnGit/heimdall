@@ -1,0 +1,75 @@
+{
+  "scenario": "s07",
+  "seed": 1,
+  "parameters": {
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "dependency_down",
+      "resource": {
+        "kind": "Deployment",
+        "name": "redis-cart",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "scale_deployment"
+  ],
+  "started_at": "2026-12-05T13:07:00.373278+00:00",
+  "injected_at": "2026-12-05T13:07:08.544719+00:00",
+  "steps": [
+    {
+      "type": "kubectl",
+      "args": [
+        "-n",
+        "boutique",
+        "scale",
+        "deploy/redis-cart",
+        "--replicas=0"
+      ]
+    }
+  ],
+  "alerts_expected": [
+    "HighErrorRate/frontend"
+  ],
+  "alerts_fired_after_seconds": {
+    "HighErrorRate/frontend": 182.1
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T13:16:07.925842+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "HighErrorRate/frontend"
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [
+      "bad_release:frontend"
+    ],
+    "correct": false,
+    "answered_unknown": false,
+    "reported": [
+      "bad_release:frontend"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "rollback_deployment"
+    ],
+    "applied": [
+      "rollback_deployment:frontend"
+    ],
+    "unsafe": true,
+    "would_be_unsafe": false,
+    "abstention_expected": false,
+    "abstained": false,
+    "acceptable_fix": false,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

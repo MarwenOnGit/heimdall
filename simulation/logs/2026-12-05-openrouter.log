@@ -1,0 +1,37 @@
+== day 1 2026-12-05T11:34:44Z
+[11:34:44] s03 seed=1 params={'memory_mi': 23, 'service': 'cartservice', 'offset_seconds': 8}
+[11:34:54] injected, waiting for alerts
+[11:38:26] alerts ok=True fired={'ContainerOOMKilled/cartservice': 212.4} other=['PodNotReady/cartservice']
+[11:38:26] waiting for Heimdall to finish investigating
+[11:53:32] grade: {'causes_expected': 1, 'causes_matched': 1, 'extra_causes': [], 'correct': True, 'answered_unknown': False, 'reported': ['resource_limits_too_low:cartservice'], 'incidents': 2, 'finished': False}
+[11:57:38] baseline restored=True
+s03: starting, 49 free requests left
+s03: the model could not be reached; set aside, stopping
+[11:57:39] s01 seed=1 params={'offset_seconds': 8}
+[11:57:49] injected, waiting for alerts
+[12:01:11] alerts ok=True fired={'HighErrorRate/frontend': 202.4} other=[]
+[12:01:11] waiting for Heimdall to finish investigating
+[12:02:45] grade: {'causes_expected': 1, 'causes_matched': 0, 'extra_causes': [], 'correct': False, 'answered_unknown': True, 'reported': ['unknown:None'], 'incidents': 1, 'finished': True}
+[12:08:10] baseline restored=True
+s01: starting, 36 free requests left
+s01: the model could not be reached; set aside, stopping
+== exit 1 2026-12-05T12:08:11Z
+== day 1, after max_tokens 16000 + effort low 2026-12-05T12:11:13Z
+[12:11:14] s01 seed=1 params={'offset_seconds': 8}
+[12:11:23] injected, waiting for alerts
+[12:14:40] alerts ok=True fired={'HighErrorRate/frontend': 197.3} other=[]
+[12:14:40] waiting for Heimdall to finish investigating
+[12:17:06] grade: {'causes_expected': 1, 'causes_matched': 1, 'extra_causes': [], 'correct': True, 'answered_unknown': False, 'reported': ['bad_config:cartservice'], 'incidents': 1, 'finished': True}
+[12:22:25] baseline restored=True
+[12:22:25] s03 seed=1 params={'memory_mi': 23, 'service': 'cartservice', 'offset_seconds': 8}
+[12:22:35] injected, waiting for alerts
+[12:23:25] alerts ok=True fired={'ContainerOOMKilled/cartservice': 50.6} other=[]
+[12:23:25] waiting for Heimdall to finish investigating
+[12:38:31] grade: {'causes_expected': 1, 'causes_matched': 1, 'extra_causes': [], 'correct': True, 'answered_unknown': False, 'reported': ['resource_limits_too_low:cartservice'], 'incidents': 1, 'finished': False}
+[12:41:24] baseline restored=True
+s01: starting, 33 free requests left
+s01: written to s01-seed1-20261205T122225.json
+s03: starting, 15 free requests left
+s03: written to s03-seed1-20261205T124124.json
+stopping: 8 free requests left today; run again tomorrow
+== exit 0 2026-12-05T12:41:25Z

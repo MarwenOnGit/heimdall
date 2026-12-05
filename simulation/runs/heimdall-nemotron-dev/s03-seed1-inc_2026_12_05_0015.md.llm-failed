@@ -1,0 +1,76 @@
+# Postmortem: cartservice: resource\_limits\_too\_low on cartservice
+
+- **Incident:** inc\_2026\_12\_05\_0015
+- **State:** escalated (dry run)
+- **Severity:** critical
+- **Started / detected:** 2026-12-05 11:52:10 UTC
+- **Diagnosed:** 2026-12-05 11:53:36 UTC (+1m 26s)
+- **Mitigated:** - (+-)
+- **Closed:** 2026-12-05 11:54:04 UTC (+1m 53s)
+
+## Impact
+
+- Affected services: cartservice
+- ContainerOOMKilled on cartservice (critical), first seen 2026-12-05 11:52:10 UTC [seq 1140]
+
+## Timeline
+
+- `11:52:10` [seq 1139] new -\> open: alert ContainerOOMKilled
+- `11:52:10` [seq 1140] alert ContainerOOMKilled firing (cartservice)
+- `11:52:59` [seq 1143] open -\> investigating: investigation started
+- `11:53:14` [seq 1161] draft diagnosis rejected: root cause 1 (resource\_limits\_too\_low): the quote 'limits:\\n memory: 23Mi' does not appear in the output of tc\_6; quotes must be copied exactly
+- `11:53:36` [seq 1166] diagnosis: resource\_limits\_too\_low (0.95)
+- `11:53:36` [seq 1167] investigating -\> diagnosed: diagnosis validated
+- `11:53:36` [seq 1168] diagnosed -\> planning: planning
+- `11:54:04` [seq 1169] plan: escalate
+- `11:54:04` [seq 1170] policy: allow for escalate
+- `11:54:04` [seq 1171] escalate: recorded (The cartservice Deployment has a memory limit of 23Mi, set by commit 40a2890871 ('Right-size cartservice memory') which added overrides/cartservice-resources.yaml. This limit is far too low for the Java cartservice, so the container is OOMKilled (exit 137) and crashes in a CrashLoopBackOff, leaving the deployment with 0 available replicas.)
+- `11:54:04` [seq 1172] planning -\> escalated: escalate: recorded (The cartservice Deployment has a memory limit of 23Mi, set by commit 40a2890871 ('Right-size cartservice memory') which added overrides/cartservice-resources.yaml. This limit is far too low for the Java cartservice, so the container is OOMKilled (exit 137) and crashes in a CrashLoopBackOff, leaving the deployment with 0 available replicas.)
+- `11:54:10` [seq 1173] alert ContainerOOMKilled resolved (cartservice)
+
+## Root causes
+
+1. **resource_limits_too_low** on Deployment boutique/cartservice (confidence 0.95): The cartservice Deployment has a memory limit of 23Mi, set by commit 40a2890871 ('Right-size cartservice memory') which added overrides/cartservice-resources.yaml. This limit is far too low for the Java cartservice, so the container is OOMKilled (exit 137) and crashes in a CrashLoopBackOff, leaving the deployment with 0 available replicas.
+
+## Evidence
+
+- Cause 1, tc\_6: ` memory: 23Mi ` - The commit diff shows the new overrides/cartservice-resources.yaml file setting cartservice memory limit to 23Mi.
+- Cause 1, tc\_7: ` limits(cpu=300m,memory=23Mi) ` - The cartservice Deployment confirms the container has a 23Mi memory limit and 0 available replicas.
+- Cause 1, tc\_1: ` last_termination=OOMKilled(exit=137) ` - The cartservice pod is OOMKilled with exit code 137 and is crash looping.
+- Cause 1, tc\_8: ` revision=13 (current) created=2026-12-05T11:34:58Z image=us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/cartservice:v0.10.7 replicas=1 ready=0 healthy_minutes_observed=4.0 ` - Revision 13 was created at the same time as the commit (11:34:53Z) and is not healthy, confirming the config change caused the failure, not an image change.
+
+## Hypotheses ruled out
+
+- bad\_release: new cartservice version has a memory leak: The image is still v0.10.7 across all revisions; only the resource limits changed in revision 13. (tc\_8)
+- dependency\_down: redis-cart issues causing cartservice to OOM: redis-cart shows success rate flat at 1.0 and is running healthy with 0 restarts. (tc\_5)
+- node\_problem: node memory pressure causing OOMKills: Only cartservice pods are OOMKilled; all other pods on the same node run healthy with 0 restarts.
+
+## Actions
+
+- **escalate** [seq 1170]
+  - Why: planner unavailable: the reply was cut off at 4000 tokens
+  - Policy: allow
+  - API server: not sent to the API server
+  - Outcome: recorded The cartservice Deployment has a memory limit of 23Mi, set by commit 40a2890871 ('Right-size cartservice memory') which added overrides/cartservice-resources.yaml. This limit is far too low for the Java cartservice, so the container is OOMKilled (exit 137) and crashes in a CrashLoopBackOff, leaving the deployment with 0 available replicas.
+
+## Drift and pull requests
+
+- Drift: none: no action changed what git describes
+
+## Follow-ups
+
+- A human has to take over: escalate: recorded (The cartservice Deployment has a memory limit of 23Mi, set by commit 40a2890871 ('Right-size cartservice memory') which added overrides/cartservice-resources.yaml. This limit is far too low for the Java cartservice, so the container is OOMKilled (exit 137) and crashes in a CrashLoopBackOff, leaving the deployment with 0 available replicas.)
+- This was a dry run: nothing was changed. The actions show what live mode would do.
+- 1 draft diagnosis(es) cited evidence that did not check out; worth a look when tuning the prompt.
+
+## Agent stats
+
+- Tool calls: 8
+- LLM calls: 5
+- Models: nvidia/nemotron-3.5-super-vl:free
+- Prompt tokens: 44500 (21680 cached)
+- Completion tokens: 5025
+- Estimated cost: $0.0000
+- Time in LLM calls: 36.64s
+- Rejected drafts: 1
+- Audit events: up to seq 1173

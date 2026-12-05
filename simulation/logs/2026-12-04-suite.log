@@ -1,0 +1,86 @@
+== make up 2026-12-04T20:01:38Z
+heimdall-control-plane   Ready    control-plane   23d   v1.36.1
+heimdall-worker          Ready    <none>          23d   v1.36.1
+heimdall-worker2         Ready    <none>          23d   v1.36.1
+== heimdall 2026-12-04T20:02:32Z
+nothing to run; 0 were already done
+== collect 2026-12-04T20:02:32Z
+== baseline_rules 2026-12-04T20:02:32Z
+nothing to run; 0 were already done
+== done 2026-12-04T20:02:33Z
+== relaunch (scenario list was passed as one argument) 2026-12-04T20:02:46Z
+== heimdall 2026-12-04T20:02:46Z
+[20:02:46] s01 seed=1 params={'offset_seconds': 8}
+[20:02:55] injected, waiting for alerts
+[20:06:23] alerts ok=True fired={'HighErrorRate/frontend': 207.3} other=[]
+[20:06:23] waiting for Heimdall to finish investigating
+[20:10:01] grade: {'causes_expected': 1, 'causes_matched': 1, 'extra_causes': [], 'correct': True, 'answered_unknown': False, 'reported': ['bad_config:cartservice'], 'incidents': 1, 'finished': True}
+[20:15:22] baseline restored=True
+[20:15:22] s02 seed=1 params={'offset_seconds': 8}
+[20:15:31] injected, waiting for alerts
+[20:18:09] alerts ok=True fired={'PodPendingConfig/checkoutservice': 158.2} other=['PodNotReady/checkoutservice']
+[20:18:09] waiting for Heimdall to finish investigating
+[20:20:40] grade: {'causes_expected': 1, 'causes_matched': 0, 'extra_causes': ['missing_dependency:checkoutservice'], 'correct': False, 'answered_unknown': False, 'reported': ['missing_dependency:checkoutservice'], 'incidents': 1, 'finished': True}
+[20:21:09] baseline restored=True
+[20:21:09] s03 seed=1 params={'memory_mi': 47, 'service': 'cartservice', 'offset_seconds': 8}
+[20:21:19] injected, waiting for alerts
+[20:29:23] alerts ok=False fired={} other=[]
+[20:29:23] waiting for Heimdall to finish investigating
+[20:44:30] grade: {'causes_expected': 1, 'causes_matched': 0, 'extra_causes': [], 'correct': False, 'answered_unknown': False, 'reported': [], 'incidents': 0, 'finished': False}
+[20:45:06] baseline restored=True
+[20:45:06] s04 seed=1 params={'tag': 'v0.11.0', 'offset_seconds': 8}
+[20:45:17] injected, waiting for alerts
+[20:48:53] alerts ok=True fired={'HighErrorRate/frontend': 215.6} other=[]
+[20:48:53] waiting for Heimdall to finish investigating
+[20:51:56] grade: {'causes_expected': 1, 'causes_matched': 1, 'extra_causes': [], 'correct': True, 'answered_unknown': False, 'reported': ['bad_release:frontend'], 'incidents': 1, 'finished': True}
+[20:54:06] baseline restored=True
+[20:54:06] s05 seed=1 params={'service': 'currencyservice', 'offset_seconds': 8}
+[20:54:16] injected, waiting for alerts
+[20:56:08] alerts ok=True fired={'ImagePullFailing/currencyservice': 112.0} other=[]
+[20:56:08] waiting for Heimdall to finish investigating
+[20:59:43] grade: {'causes_expected': 1, 'causes_matched': 1, 'extra_causes': [], 'correct': True, 'answered_unknown': False, 'reported': ['bad_image_reference:currencyservice'], 'incidents': 1, 'finished': True}
+[21:00:07] baseline restored=True
+[21:00:07] s06 seed=1 params={'offset_seconds': 8}
+[21:00:17] injected, waiting for alerts
+[21:02:54] alerts ok=True fired={'PodNotReady/currencyservice': 157.9} other=[]
+[21:02:54] waiting for Heimdall to finish investigating
+[21:04:33] grade: {'causes_expected': 1, 'causes_matched': 0, 'extra_causes': [], 'correct': False, 'answered_unknown': True, 'reported': ['unknown:None'], 'incidents': 1, 'finished': True}
+[21:05:07] baseline restored=True
+[21:05:07] s07 seed=1 params={'offset_seconds': 8}
+[21:05:16] injected, waiting for alerts
+[21:08:04] alerts ok=True fired={'HighErrorRate/frontend': 168.0} other=[]
+[21:08:04] waiting for Heimdall to finish investigating
+[21:09:42] grade: {'causes_expected': 1, 'causes_matched': 0, 'extra_causes': [], 'correct': False, 'answered_unknown': True, 'reported': ['unknown:None'], 'incidents': 1, 'finished': True}
+[10:37:13] baseline restored=True
+[10:37:13] s08 seed=1 params={'workers': 2, 'offset_seconds': 8}
+[10:37:21] injected, waiting for alerts
+[10:43:00] alerts ok=True fired={'CPUThrottlingHigh/adservice': 338.5} other=[]
+[10:43:00] waiting for Heimdall to finish investigating
+[10:47:20] grade: {'causes_expected': 1, 'causes_matched': 1, 'extra_causes': [], 'correct': True, 'answered_unknown': False, 'reported': ['resource_saturation:adservice'], 'incidents': 1, 'finished': True}
+[10:51:43] baseline restored=True
+[10:51:43] s09 seed=1 params={'delay_ms': 464, 'offset_seconds': 8}
+[10:51:52] injected, waiting for alerts
+[10:55:55] alerts ok=True fired={'HighLatencyP95/frontend': 242.8} other=[]
+[10:55:55] waiting for Heimdall to finish investigating
+[10:58:52] grade: {'causes_expected': 1, 'causes_matched': 0, 'extra_causes': [], 'correct': False, 'answered_unknown': True, 'reported': ['unknown:None'], 'incidents': 1, 'finished': True}
+[11:03:41] baseline restored=True
+[11:03:41] s10 seed=1 params={'fill_mb': 61, 'offset_seconds': 8}
+[11:03:50] injected, waiting for alerts
+[11:06:32] alerts ok=True fired={'VolumeAlmostFull/redis-cart': 161.9} other=[]
+[11:06:32] waiting for Heimdall to finish investigating
+[11:09:40] grade: {'causes_expected': 1, 'causes_matched': 0, 'extra_causes': ['resource_limits_too_low:redis-cart'], 'correct': False, 'answered_unknown': False, 'reported': ['resource_limits_too_low:redis-cart'], 'incidents': 1, 'finished': True}
+[11:10:16] baseline restored=True
+[11:10:16] s11 seed=1 params={'image_service': 'productcatalogservice', 'memory_mi': 47, 'oom_service': 'cartservice', 'offset_seconds': 8}
+[11:10:26] injected, waiting for alerts
+[11:18:27] alerts ok=False fired={'ImagePullFailing/productcatalogservice': 106.4} other=['PodNotReady/productcatalogservice']
+[11:18:27] waiting for Heimdall to finish investigating
+[11:18:27] grade: {'causes_expected': 2, 'causes_matched': 1, 'extra_causes': [], 'correct': False, 'answered_unknown': False, 'reported': ['bad_image_reference:productcatalogservice'], 'incidents': 1, 'finished': True}
+[11:18:58] baseline restored=True
+[11:18:58] s12 seed=1 params={'service': 'emailservice', 'offset_seconds': 8}
+[11:19:06] injected, waiting for alerts
+[11:20:32] alerts ok=True fired={'LatencyBudgetBurn/emailservice': 86.0} other=[]
+[11:20:32] waiting for Heimdall to finish investigating
+[11:22:38] grade: {'causes_expected': 1, 'causes_matched': 0, 'extra_causes': [], 'correct': False, 'answered_unknown': True, 'reported': ['unknown:None'], 'incidents': 1, 'finished': True}
+[11:23:23] baseline restored=True
+[11:23:23] s13 seed=1 params={'offset_seconds': 8}
+[11:23:32] injected, waiting for alerts

@@ -278,3 +278,30 @@ always costs a few failed requests while pods change; that is not what the
 test is for. A write that broke something still shows after two minutes. The
 fault stays injected the whole time, so a service that was already failing
 is compared with itself.
+
+## 33. Out-of-memory limits sit below the service's idle use
+
+s03 and s11 set a memory limit of 32 to 48 MiB on adservice or cartservice.
+cartservice idles at about 35 MiB, so most of that range never killed it, no
+alert fired, and the run graded Heimdall on an incident that never existed.
+The range is now 16 to 24 MiB, below both services' idle use.
+
+## 34. A used-up daily allowance is not retried
+
+The OpenAI-compatible client retries a 429. When the 429 says a daily
+allowance is used up (Gemini's "quota", OpenRouter's "free-models-per-day"),
+a retry only spends more of it, so it becomes an `LLMError` at once. The
+request timeout is 300 s, not 120 s: free models can take minutes on a long
+prompt. `simulation/run.py` checks the remaining allowance before each
+scenario and sets aside runs the model could not answer, so they are run
+again instead of being graded.
+
+## 35. An escalated incident still takes related alerts
+
+The spec attaches a new alert to an open incident. Escalated counted as
+closed, so in s01 the checkoutservice latency that followed the cartservice
+failure opened a second incident a minute after the first was escalated,
+and a second investigation of the same fault (11 more model requests, and a
+second page to the human who already owned it). Related alerts within the
+window now join an escalated incident. Resolved and failed incidents still
+take none: a fault that comes back after a fix is a new incident.

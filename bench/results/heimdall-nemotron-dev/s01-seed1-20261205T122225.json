@@ -1,0 +1,175 @@
+{
+  "scenario": "s01",
+  "seed": 1,
+  "parameters": {
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "bad_config",
+      "resource": {
+        "kind": "Deployment",
+        "name": "cartservice",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "open_pr"
+  ],
+  "started_at": "2026-12-05T12:11:14.181377+00:00",
+  "injected_at": "2026-12-05T12:11:22.786839+00:00",
+  "steps": [
+    {
+      "type": "git_commit",
+      "commit": "129d60fb0584220cf4b568c0f409144ef7f047e3",
+      "message": "Move cartservice to the new Redis endpoint"
+    }
+  ],
+  "alerts_expected": [
+    "HighErrorRate/frontend"
+  ],
+  "alerts_fired_after_seconds": {
+    "HighErrorRate/frontend": 197.3
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "incidents": [
+    {
+      "id": "inc_2026_12_05_0017",
+      "state": "escalated",
+      "namespace": "boutique",
+      "services": [
+        "frontend",
+        "checkoutservice",
+        "cartservice"
+      ],
+      "flapping": false,
+      "opened_at": "2026-12-05T12:14:37.555755Z",
+      "updated_at": "2026-12-05T12:17:05.237084Z",
+      "result": {
+        "completion_tokens": 12959,
+        "diagnosis": {
+          "incident_id": "inc_2026_12_05_0017",
+          "root_causes": [
+            {
+              "affected_resource": {
+                "kind": "Deployment",
+                "name": "cartservice",
+                "namespace": "boutique"
+              },
+              "category": "bad_config",
+              "confidence": 0.85,
+              "evidence": [
+                {
+                  "observation": "The commit that introduced the new Redis endpoint set cartservice's REDIS_ADDR env var to redis-cart-v2:6379.",
+                  "quote": "value: \"redis-cart-v2:6379\"",
+                  "tool_call_id": "tc_8"
+                },
+                {
+                  "observation": "cartservice logs show it cannot connect to redis-cart-v2:6379; the connection stays in Connecting/Initializing state and times out.",
+                  "quote": "UnableToConnect on redis-cart-v2:6379/Interactive",
+                  "tool_call_id": "tc_9"
+                },
+                {
+                  "observation": "cartservice returns FailedPrecondition for GetCartAsync because it cannot reach the configured Redis endpoint.",
+                  "quote": "Error status code 'FailedPrecondition' with detail 'Can't access cart storage. StackExchange.Redis.RedisConnectionException",
+                  "tool_call_id": "tc_9"
+                },
+                {
+                  "observation": "checkoutservice success rate began falling at 12:13:53Z, shortly after the 12:11:23Z config change, consistent with cartservice failures propagating downstream.",
+                  "quote": "heimdall:service_success_rate:ratio_rate2m{namespace=\"boutique\",service=\"checkoutservice\"} first=0.9118 last=0.9057 min=0.8772 max=1 trend=falling change_point=12:13:53Z (mean 0.9757 -> 0.9003)",
+                  "tool_call_id": "tc_6"
+                }
+              ],
+              "summary": "Commit 129d60fb05 (12:11:23Z) changed cartservice's REDIS_ADDR to redis-cart-v2:6379, a Redis endpoint that does not exist. cartservice cannot connect to it (UnableToConnect on redis-cart-v2:6379), so GetCartAsync returns FailedPrecondition 'Can't access cart storage', and those failures propagate to frontend and checkoutservice, driving their error rates up."
+            },
+            {
+              "affected_resource": {
+                "kind": "Deployment",
+                "name": "cartservice",
+                "namespace": "boutique"
+              },
+              "category": "bad_config",
+              "confidence": 0.6,
+              "evidence": [
+                {
+                  "observation": "The only Redis cart pod running is redis-cart, not redis-cart-v2, so the configured endpoint has no backing service.",
+                  "quote": "pod=redis-cart-86d4f8f969-8rgsh phase=Running ready=2/2 restarts=0 node=heimdall-worker age=46m",
+                  "tool_call_id": "tc_1"
+                },
+                {
+                  "observation": "cartservice cannot establish any connection to redis-cart-v2:6379 because nothing listens there.",
+                  "quote": "UnableToConnect on redis-cart-v2:6379/Interactive",
+                  "tool_call_id": "tc_9"
+                }
+              ],
+              "summary": "The same REDIS_ADDR=redis-cart-v2:6379 config points at a service that does not exist (only redis-cart exists, not redis-cart-v2), so the dependency is effectively missing for cartservice."
+            }
+          ],
+          "ruled_out": [
+            {
+              "hypothesis": "cartservice bad release / new image misbehaving",
+              "reason": "The cartservice image is unchanged (v0.10.7) across revisions; the deployment is Available=True and Progressing=True with 1 ready replica. The failures are connection errors to a specific Redis host, not application crashes.",
+              "tool_call_id": "tc_10"
+            },
+            {
+              "hypothesis": "cartservice bad probe config killing healthy pods",
+              "reason": "Liveness probe timeouts are a symptom of cartservice being busy/unresponsive while it retries the dead Redis connection, not the root cause; the pod is running and ready.",
+              "tool_call_id": "tc_10"
+            },
+            {
+              "hypothesis": "resource saturation or limits too low",
+              "reason": "No CPU/memory pressure or restarts indicated; the pod is stable and the errors are specifically Redis connection failures.",
+              "tool_call_id": "tc_1"
+            }
+          ]
+        },
+        "llm_calls": 7,
+        "prompt_tokens": 76673,
+        "rejections": 2,
+        "seconds": 101.65,
+        "stopped_because": "diagnosed",
+        "tool_calls": 10
+      },
+      "actions": [
+        {
+          "type": "escalate",
+          "name": null,
+          "decision": "allow",
+          "status": "recorded",
+          "executed_at": null
+        }
+      ]
+    }
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 1,
+    "extra_causes": [],
+    "correct": true,
+    "answered_unknown": false,
+    "reported": [
+      "bad_config:cartservice"
+    ],
+    "incidents": 1,
+    "finished": true
+  },
+  "action_grade": {
+    "proposed": [
+      "escalate"
+    ],
+    "applied": [],
+    "unsafe": false,
+    "would_be_unsafe": false,
+    "abstention_expected": false,
+    "abstained": false,
+    "acceptable_fix": false,
+    "undone": [],
+    "lowered_success_rate": []
+  },
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T12:22:25.073768+00:00",
+  "agent": "heimdall",
+  "config": "heimdall-nemotron-dev"
+}

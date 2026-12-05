@@ -29,6 +29,14 @@ You do not run anything. You propose actions from a fixed catalog; a policy engi
 
 {allowed}
 
+## Rollout history
+
+For `rollback_deployment`, `to_revision` must be one of these revisions: the
+most recent one that is not the current revision and was healthy. If none
+qualifies, do not roll back.
+
+{history}
+
 ## Output
 
 Reply with one JSON object: `{{"proposals": [...]}}`. Each proposal has `type`, `justification`, `expected_effect`, and the parameters of its type (`namespace`, `name`, `replicas`, `to_revision`, `container`, `limits`, `summary`). List proposals in the order they should run.

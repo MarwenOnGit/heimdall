@@ -13,6 +13,7 @@ writes, the admission policy.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -115,11 +116,37 @@ def _allowed_line(cause: RootCause) -> str:
 
 
 class Planner:
-    def __init__(self, llm: LLM, audit: AuditLog, *, confidence_threshold: float = 0.8) -> None:
+    def __init__(
+        self,
+        llm: LLM,
+        audit: AuditLog,
+        *,
+        confidence_threshold: float = 0.8,
+        history: Callable[[ResourceRef], str] | None = None,
+    ) -> None:
         self._llm = llm
         self._audit = audit
         self._threshold = confidence_threshold
+        # Rollout history of a Deployment: without it the model cannot know
+        # which revision to roll back to.
+        self._history = history
         self._template = PROMPT_PATH.read_text()
+
+    def _rollout_history(self, diagnosis: Diagnosis) -> str:
+        sections = []
+        for cause in diagnosis.root_causes:
+            ref = cause.affected_resource
+            if ref is None or A.ROLLBACK_DEPLOYMENT not in ALLOWED[cause.category]:
+                continue
+            if self._history is None:
+                text = "not available"
+            else:
+                try:
+                    text = self._history(ref)
+                except Exception as e:  # noqa: BLE001 - the plan goes on without it
+                    text = f"not available: {e}"
+            sections.append(f"{ref.kind} {ref.namespace}/{ref.name}:\n{text}")
+        return "\n\n".join(sections) or "not needed: no cause allows a rollback"
 
     def plan(self, diagnosis: Diagnosis) -> Plan:
         plan = self._plan(diagnosis)
@@ -158,7 +185,9 @@ class Planner:
 
         allowed = "\n".join(_allowed_line(cause) for cause in diagnosis.root_causes)
         prompt = self._template.format(
-            diagnosis=diagnosis.model_dump_json(indent=2), allowed=allowed
+            diagnosis=diagnosis.model_dump_json(indent=2),
+            allowed=allowed,
+            history=self._rollout_history(diagnosis),
         )
         messages = [Message(role="user", content=prompt)]
 

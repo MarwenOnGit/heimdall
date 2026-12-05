@@ -1,0 +1,101 @@
+# Postmortem: cartservice, frontend, checkoutservice: resource\_limits\_too\_low on cartservice
+
+- **Incident:** inc\_2026\_12\_05\_0014
+- **State:** escalated (dry run)
+- **Severity:** critical
+- **Started / detected:** 2026-12-05 11:37:40 UTC
+- **Diagnosed:** 2026-12-05 11:39:02 UTC (+1m 21s)
+- **Mitigated:** - (+-)
+- **Closed:** 2026-12-05 11:54:19 UTC (+16m 38s)
+
+## Impact
+
+- Affected services: cartservice, frontend, checkoutservice
+- PodNotReady on cartservice (warning), first seen 2026-12-05 11:37:40 UTC [seq 1089]
+- ContainerOOMKilled on cartservice (critical), first seen 2026-12-05 11:38:25 UTC [seq 1090]
+- PodCrashLooping on cartservice (critical), first seen 2026-12-05 11:38:40 UTC [seq 1105]
+- CPUThrottlingHigh on cartservice (warning), first seen 2026-12-05 11:40:40 UTC [seq 1128]
+- HighErrorRate on frontend (critical), first seen 2026-12-05 11:42:07 UTC [seq 1129]
+- HighErrorRate on checkoutservice (critical), first seen 2026-12-05 11:42:37 UTC [seq 1130]
+- DeploymentReplicasMismatch on cartservice (warning), first seen 2026-12-05 11:45:10 UTC [seq 1134]
+- HighLatencyP95 on checkoutservice (warning), first seen 2026-12-05 11:46:07 UTC [seq 1136]
+
+## Timeline
+
+- `11:37:40` [seq 1088] new -\> open: alert PodNotReady
+- `11:37:40` [seq 1089] alert PodNotReady firing (cartservice)
+- `11:38:25` [seq 1090] alert ContainerOOMKilled firing (cartservice)
+- `11:38:28` [seq 1091] open -\> investigating: investigation started
+- `11:38:40` [seq 1105] alert PodCrashLooping firing (cartservice)
+- `11:38:51` [seq 1113] draft diagnosis rejected: root cause 1 (resource\_limits\_too\_low): the quote 'limits(cpu=300m,memory=23Mi)\\n state=running ready=False restarts=4 last\_termina' does not appear in the output of tc\_8; quotes must be copied exactly; root cause 1 (resource\_limits\_too\_low): needs evidence from at least 2 different tool calls, has
+- `11:39:02` [seq 1118] diagnosis: resource\_limits\_too\_low (0.95)
+- `11:39:02` [seq 1119] investigating -\> diagnosed: diagnosis validated
+- `11:39:02` [seq 1120] diagnosed -\> planning: planning
+- `11:39:14` [seq 1122] plan: patch\_resources boutique/cartservice server limits {'memory': '128Mi'}; open\_pr boutique/cartservice
+- `11:39:14` [seq 1123] policy: require\_approval for patch\_resources boutique/cartservice server limits {'memory': '128Mi'} (memory limit more than doubles)
+- `11:39:14` [seq 1124] patch\_resources boutique/cartservice server limits {'memory': '128Mi'}: awaiting\_approval (memory limit more than doubles)
+- `11:39:14` [seq 1125] planning -\> awaiting\_approval: patch\_resources boutique/cartservice server limits {'memory': '128Mi'}: awaiting\_approval (memory limit more than doubles)
+- `11:39:25` [seq 1126] alert ContainerOOMKilled resolved (cartservice)
+- `11:39:55` [seq 1127] alert ContainerOOMKilled firing (cartservice)
+- `11:40:40` [seq 1128] alert CPUThrottlingHigh firing (cartservice)
+- `11:42:07` [seq 1129] alert HighErrorRate firing (frontend)
+- `11:42:37` [seq 1130] alert HighErrorRate firing (checkoutservice)
+- `11:42:40` [seq 1131] alert PodNotReady resolved (cartservice)
+- `11:43:40` [seq 1132] alert PodCrashLooping resolved (cartservice)
+- `11:44:10` [seq 1133] alert PodNotReady firing (cartservice)
+- `11:45:10` [seq 1134] alert DeploymentReplicasMismatch firing (cartservice)
+- `11:45:55` [seq 1135] alert ContainerOOMKilled resolved (cartservice)
+- `11:46:07` [seq 1136] alert HighLatencyP95 firing (checkoutservice)
+- `11:50:40` [seq 1137] alert CPUThrottlingHigh resolved (cartservice)
+- `11:52:10` [seq 1141] alert PodNotReady resolved (cartservice)
+- `11:52:10` [seq 1142] alert DeploymentReplicasMismatch resolved (cartservice)
+- `11:54:19` [seq 1174] approval expired by heimdall
+- `11:54:19` [seq 1175] awaiting\_approval -\> escalated: approval expired for: patch\_resources boutique/cartservice server limits {'memory': '128Mi'}
+- `11:56:37` [seq 1176] alert HighErrorRate resolved (checkoutservice)
+- `11:57:07` [seq 1177] alert HighErrorRate resolved (frontend)
+
+## Root causes
+
+1. **resource_limits_too_low** on Deployment boutique/cartservice (confidence 0.95): The cartservice Deployment's memory limit was reduced from 128Mi to 23Mi in revision 13 (created 2026-12-05T11:34:58Z) by the 'Right-size cartservice memory' commit. The 23Mi limit is far too low for cartservice's normal operation, causing the container to be OOMKilled (exit 137) repeatedly, failing liveness/readiness probes, and entering CrashLoopBackOff.
+
+## Evidence
+
+- Cause 1, tc\_7: ` ~ spec.containers[server].resources.limits.memory: 128Mi -> 23Mi ` - The diff between revisions 12 and 13 shows the memory limit was reduced from 128Mi to 23Mi.
+- Cause 1, tc\_8: ` limits(cpu=300m,memory=23Mi) ` - The current cartservice pod has a 23Mi memory limit.
+- Cause 1, tc\_8: ` last_termination=OOMKilled(exit=137) ` - The cartservice container is repeatedly OOMKilled with exit code 137, confirming the 23Mi limit is too low for normal operation.
+
+## Hypotheses ruled out
+
+- bad\_release - new cartservice version has a memory leak or bug causing OOM: The image is unchanged (v0.10.7) across all revisions; only resource limits changed.
+- bad\_config - some other configuration value is wrong causing excessive memory use: No other config changes were found; the only diff between revisions 12 and 13 is the memory limit/request reduction.
+- resource\_saturation - memory usage rose until hitting existing limits: The limits themselves were reduced (128Mi -\> 23Mi), not exceeded due to increased load. Success rate metrics remain flat at 1.0.
+
+## Actions
+
+- **patch\_resources boutique/cartservice server limits {'memory': '128Mi'}** [seq 1123]
+  - Why: The cartservice memory limit was reduced from 128Mi to 23Mi in revision 13, causing repeated OOMKilled (exit 137) and CrashLoopBackOff. Restoring the limit to 128Mi addresses the root cause directly.
+  - Policy: require_approval (memory limit more than doubles)
+  - API server: not sent to the API server
+  - Outcome: awaiting\_approval memory limit more than doubles
+
+## Drift and pull requests
+
+- Drift: none: no action changed what git describes
+
+## Follow-ups
+
+- A human has to take over: approval expired for: patch\_resources boutique/cartservice server limits {'memory': '128Mi'}
+- This was a dry run: nothing was changed. The actions show what live mode would do.
+- 1 draft diagnosis(es) cited evidence that did not check out; worth a look when tuning the prompt.
+
+## Agent stats
+
+- Tool calls: 9
+- LLM calls: 7
+- Models: nvidia/nemotron-3.5-super-vl:free
+- Prompt tokens: 55853 (26016 cached)
+- Completion tokens: 6401
+- Estimated cost: $0.0000
+- Time in LLM calls: 45.14s
+- Rejected drafts: 1
+- Audit events: up to seq 1177

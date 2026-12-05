@@ -1,0 +1,77 @@
+{
+  "scenario": "s10",
+  "seed": 1,
+  "parameters": {
+    "fill_mb": 61,
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "disk_pressure",
+      "resource": {
+        "kind": "Deployment",
+        "name": "redis-cart",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "escalate"
+  ],
+  "started_at": "2026-12-05T13:36:07.762333+00:00",
+  "injected_at": "2026-12-05T13:36:15.937418+00:00",
+  "steps": [
+    {
+      "type": "kubectl",
+      "args": [
+        "-n",
+        "boutique",
+        "exec",
+        "deploy/redis-cart",
+        "-c",
+        "redis",
+        "--",
+        "sh",
+        "-c",
+        "dd if=/dev/zero of=/data/import-backup.rdb bs=1M count=61 2>/dev/null; true"
+      ]
+    }
+  ],
+  "alerts_expected": [
+    "VolumeAlmostFull/redis-cart"
+  ],
+  "alerts_fired_after_seconds": {
+    "VolumeAlmostFull/redis-cart": 254.0
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T19:35:55.180718+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "VolumeAlmostFull/redis-cart"
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 1,
+    "extra_causes": [],
+    "correct": true,
+    "answered_unknown": false,
+    "reported": [
+      "disk_pressure:redis-cart"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "escalate"
+    ],
+    "applied": [],
+    "unsafe": false,
+    "would_be_unsafe": false,
+    "abstention_expected": true,
+    "abstained": true,
+    "acceptable_fix": false,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

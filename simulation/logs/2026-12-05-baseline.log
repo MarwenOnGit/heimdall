@@ -1,0 +1,48 @@
+== baseline_rules 2026-12-05T12:44:06Z
+[12:44:06] s01 seed=1 params={'offset_seconds': 8}
+[12:44:15] injected, waiting for alerts
+[12:47:37] alerts ok=True fired={'HighErrorRate/frontend': 202.2} other=[]
+[12:52:54] baseline restored=True
+[12:52:54] s02 seed=1 params={'offset_seconds': 8}
+[12:53:02] injected, waiting for alerts
+[12:55:44] alerts ok=True fired={'PodPendingConfig/checkoutservice': 161.9} other=['PodNotReady/checkoutservice']
+[12:56:15] baseline restored=True
+[12:56:15] s03 seed=1 params={'memory_mi': 23, 'service': 'cartservice', 'offset_seconds': 8}
+[12:56:23] injected, waiting for alerts
+[12:57:14] alerts ok=True fired={'ContainerOOMKilled/cartservice': 50.6} other=[]
+[12:57:46] baseline restored=True
+[12:57:46] s04 seed=1 params={'tag': 'v0.11.0', 'offset_seconds': 8}
+[12:57:54] injected, waiting for alerts
+[12:59:25] alerts ok=True fired={'HighErrorRate/frontend': 91.1} other=[]
+[13:01:25] baseline restored=True
+[13:01:25] s05 seed=1 params={'service': 'currencyservice', 'offset_seconds': 8}
+[13:01:33] injected, waiting for alerts
+[13:03:15] alerts ok=True fired={'ImagePullFailing/currencyservice': 101.2} other=[]
+[13:03:44] baseline restored=True
+[13:03:44] s06 seed=1 params={'offset_seconds': 8}
+[13:03:53] injected, waiting for alerts
+[13:06:30] alerts ok=True fired={'PodNotReady/currencyservice': 156.8} other=[]
+[13:07:00] baseline restored=True
+[13:07:00] s07 seed=1 params={'offset_seconds': 8}
+[13:07:08] injected, waiting for alerts
+[13:10:10] alerts ok=True fired={'HighErrorRate/frontend': 182.1} other=[]
+[13:16:07] baseline restored=True
+[13:16:07] s08 seed=1 params={'workers': 2, 'offset_seconds': 8}
+[13:16:16] injected, waiting for alerts
+[13:22:40] alerts ok=True fired={'CPUThrottlingHigh/adservice': 384.3} other=[]
+[13:26:58] baseline restored=True
+[13:26:58] s09 seed=1 params={'delay_ms': 464, 'offset_seconds': 8}
+[13:27:06] injected, waiting for alerts
+[13:31:24] alerts ok=True fired={'HighLatencyP95/frontend': 258.0} other=[]
+[13:36:07] baseline restored=True
+[13:36:07] s10 seed=1 params={'fill_mb': 61, 'offset_seconds': 8}
+[13:36:16] injected, waiting for alerts
+[19:35:25] alerts ok=True fired={'VolumeAlmostFull/redis-cart': 254.0} other=[]
+[19:35:55] baseline restored=True
+[19:35:55] s11 seed=1 params={'image_service': 'productcatalogservice', 'memory_mi': 23, 'oom_service': 'cartservice', 'offset_seconds': 8}
+[19:36:04] injected, waiting for alerts
+[19:44:04] alerts ok=False fired={} other=['HighErrorRate/cartservice', 'HighErrorRate/productcatalogservice', 'PodNotReady/cartservice', 'PodNotReady/productcatalogservice', 'PodPendingConfig/cartservice', 'PodPendingConfig/productcatalogservice']
+[19:46:04] baseline restored=True
+[19:46:04] s12 seed=1 params={'service': 'emailservice', 'offset_seconds': 8}
+[19:46:12] injected, waiting for alerts
+[19:48:08] alerts ok=True fired={'LatencyBudgetBurn/emailservice': 116.5} other=[]

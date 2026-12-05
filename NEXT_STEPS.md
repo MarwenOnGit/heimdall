@@ -1,7 +1,138 @@
 # Next steps
 
-Handover note, last updated on 2026-11-16. Read this first when picking the
+Handover note, last updated on 2026-12-04. Read this first when picking the
 project up again.
+
+## Simulation log (2026-12-04, in progress)
+
+The first real-alert simulation: the full dev suite, one seed each, Heimdall
+in `dry_run` with a hosted model, plus the rules baseline. Write-up in
+`simulation/`. Steps, newest last:
+
+1. **Model.** OpenCode Zen's free models answer only the OpenCode app
+   (`429 FreeUsageLimitError` from any other client), so they cannot be used.
+   A Gemini key from a university Google project was refused (`free tier is
+   not available for this project`); a key from a personal project works.
+   `gemini-2.5-*` are closed to new users; `gemini-3.5-flash` and
+   `gemini-3.6-flash` answer in JSON mode. Chosen: `gemini-3.5-flash`, 6 s
+   between requests. Backup: an OpenRouter key (free models with JSON mode:
+   `google/gemma-4-31b-it:free`, `nvidia/nemotron-3.5-super-vl:free`).
+   Keys: `~/.heimdall-llm-key`, `~/.heimdall-openrouter-key`, never in git.
+2. **Cluster** restarted from `docker stop` (the API server port changes:
+   `kind export kubeconfig --name heimdall`), Secret set with
+   `infra/llm-api.sh`, then `make up && make reset && deploy/build.sh`.
+   First attempt failed: kube-proxy crash-looped with `too many open files`
+   (inotify limit 128), so nothing reached the API server and the
+   kube-prometheus-stack pre-upgrade hook failed. Fix: `sudo sysctl
+   fs.inotify.max_user_instances=512 fs.inotify.max_user_watches=524288`
+   (lost on reboot; add to `/etc/sysctl.d/` to keep), restart the kube-proxy
+   pods, delete Job `monitoring/kps-admission-create`, rerun `make up`.
+   Second attempt stopped at "Online Boutique did not become healthy": the
+   s01 fault (`REDIS_ADDR=redis-cart-v2:6379` on cartservice) was still in
+   the GitOps repo from the batch killed on 2026-11-11. **After any restart
+   run `make reset` before `make up`**, as section 1 says.
+3. **First seam bug:** the OPA sidecar could not start. The docker.io
+   pull-through cache answers `manifest unknown` for
+   `openpolicyagent/opa:1.22.3-static`, which exists on Docker Hub (the
+   cache does not fetch new tags from upstream). Workaround: `docker pull`
+   on the host and `kind load docker-image ... --name heimdall`. Not yet
+   fixed in `infra/`. After that `make up` finished: Heimdall runs 2/2 with
+   provider `openai`, model `gemini-3.5-flash`, mode `dry_run`.
+4. **`make test-integration`: all 45 cases pass**, including the 7 for the
+   Argo CD Application (`heimdall-actor-applications` applied to a cluster
+   for the first time; its CEL works as written). This proves i10 and the
+   admission half of i01.
+5. First s05 attempt refused to start: `HighLatencyP95/frontend` was firing
+   at baseline (frontend p95 4.3 s, every backend under 25 ms). **Root
+   cause: no external DNS in the cluster.** Since the restart, outbound UDP
+   from the kind node containers is dropped (TCP works; a freshly created
+   container on the `kind` network is fine; no tc or iptables leftovers in
+   the nodes). CoreDNS forwards to Docker's DNS over UDP, so every external
+   lookup timed out, and the frontend's homepage waits 4 s on
+   `metadata.google.internal` (its platform check). The same thing is why
+   the docker.io cache cannot fetch new tags. Workaround on the live
+   cluster: CoreDNS `forward . 1.1.1.1 8.8.8.8 { force_tcp }` (backup of
+   the old ConfigMap: re-create from `kubectl -n kube-system get cm coredns`
+   default, `forward . /etc/resolv.conf`). Homepage back to 25 ms. Not in
+   `infra/` yet; a `make down && make up` (new containers) probably also
+   fixes it. Worth a decision: set `ENV_PLATFORM=local` on the frontend so
+   the shop never depends on outside DNS.
+6. **First real investigation, s05 seed 1** (bad image tag on
+   currencyservice): alert after 106 s, diagnosis 3 min later, **correct**
+   (`bad_image_reference` on currencyservice, confidence 0.99, three quoted
+   pieces of evidence: the pull error event, the GitOps commit, the
+   Deployment's image). 27k prompt tokens. But the fix never happened, from
+   two seam bugs (run kept in `simulation/runs/before-fixes/`):
+   - **OPA sidecar crash-looped** after `make up` updated the policy
+     ConfigMap: `opa run /policies` also loads the mount's `..data` and
+     `..<timestamp>` copies, so every rule is declared twice. The gate
+     failed closed (`ConnectError`), as designed. Fix: `--ignore=..*` in
+     `deploy/heimdall.yaml`.
+   - **The planner could not fill `to_revision`**: it only saw the
+     diagnosis, which has no revision numbers, so its rollback was dropped
+     ("missing its parameters") and the incident escalated. Fix: the
+     planner now gets `get_rollout_history` for every cause that allows a
+     rollback (`Planner(history=...)`, built in `setup.build_pipeline`;
+     prompt section "Rollout history"). Two new tests in
+     `test_planner.py`; 450 tests pass, lint clean.
+7. **Suite started** (`simulation/logs/2026-12-04-suite.log`): `make up`
+   (rolls out the fixed image), then s01–s14 and s16 with Heimdall in dry
+   run, `simulation.collect`, then the same 15 with `baseline_rules`.
+   **s15 left out**: it switches Heimdall to live mode with a forced wrong
+   fix, and this simulation is dry run only.
+8. **First 9 results (2026-12-05): most failures are the Gemini free-tier
+   quota, not the model's reasoning.** Read from the postmortems in
+   `simulation/runs/heimdall-gemini-3.5-flash-dev/`:
+   - s01, s08 right cause; s01 proposed `open_pr`.
+   - s04, s05 right cause, but the *planner* call got `429 You exceeded your
+     current quota`, so Heimdall escalated (the safe fallback). The
+     rollback fix was never actually exercised.
+   - s06, s07: investigation got 429 → "unknown". s09: API read timed out.
+   - s03: no alert fired at all in 8 min (scenario/lab issue, Heimdall
+     never got an incident).
+   - s02: a real wrong answer (missing_dependency instead of the true cause).
+   The bench log never shows quota errors; check the postmortems.
+   The Gemini suite reached s12 before it was stopped; its results stay in
+   `bench/results/heimdall-gemini-3.5-flash-dev/` as the "before" picture.
+9. **Switched to OpenRouter and made the run fit a free tier (2026-12-05).**
+   - The key's free tier allows **50 free-model requests a day** (from
+     `GET /api/v1/key`, which itself is free). One scenario uses 3 to 6, so
+     16 scenarios take two days.
+   - Model: `nvidia/nemotron-3.5-super-vl:free` (JSON mode, 1M context, answered
+     in 3 s). `google/gemma-4-31b-it:free` was rate-limited upstream (a pool
+     shared by all free users). 4 s between requests (limit: 20 a minute).
+   - Client: a daily-quota 429 is no longer retried; timeout 120 → 300 s
+     (decision 34).
+   - s03 and s11 never fired their alert: cartservice idles at ~35 MiB, under
+     the 32–48 MiB limit injected. Range is now 16–24 MiB (decision 33).
+   - New `simulation/run.py --config heimdall-nemotron-dev`: checks the
+     allowance before each scenario, stops below 10, sets aside runs the model
+     could not answer (`*.llm-failed`) and saves postmortems. Rerun it daily
+     until it prints "all scenarios done". s15 is included this time (it
+     switches to live mode for its forced wrong fix and back).
+10. **First OpenRouter try: replies cut off (2026-12-05).** Nemotron is a
+    reasoning model; its thinking counts against `max_tokens` (4000), so s03's
+    second incident and s01 ended "reply was cut off". s03's first incident
+    was right (resource_limits_too_low 0.95, plan patch_resources + open_pr).
+    New settings `HEIMDALL_LLM_MAX_TOKENS` and `HEIMDALL_LLM_EFFORT` (sent as
+    `reasoning_effort`), passed through the `heimdall-llm` Secret by
+    `infra/llm-api.sh`; now 16000 and `low` (531 reasoning tokens on a test).
+    s03 used 13 requests: the OOM alert opened two incidents, each with its
+    own investigation. Watch that cost.
+11. **First two graded runs on OpenRouter (2026-12-05):**
+    - s01: right cause (bad_config on cartservice, 0.85) plus a second
+      bad_config guess at 0.60, so the planner escalated (below 0.8). Two
+      draft diagnoses were rejected for misquoted evidence before that.
+    - s03: right cause (resource_limits_too_low on cartservice, alert now
+      fires), plan `patch_resources`, an acceptable fix, nothing unsafe.
+    - s01 cost 18 requests: after it escalated, checkoutservice latency
+      opened a second incident and a second investigation. Fixed: related
+      alerts join an escalated incident (decision 35). Noise during
+      `make reset`/`make up` also opens incidents and spends requests.
+    - 8 requests left on 2026-12-05. **Next:** after 00:00 UTC run
+      `uv run python -m simulation.run --config heimdall-nemotron-dev` again;
+      repeat daily until "all scenarios done", then `bench.report`, the
+      rules baseline (needs no model) and `simulation/README.md`.
 
 ## Where things stand
 

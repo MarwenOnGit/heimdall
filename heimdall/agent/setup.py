@@ -29,7 +29,7 @@ from heimdall.report.store import PostmortemStore
 from heimdall.tools.dependencies import DependencyGraph, DependencyTools
 from heimdall.tools.git import GitTools
 from heimdall.tools.history import NOT_EVIDENCE, HistoryTools
-from heimdall.tools.k8s import KubernetesTools
+from heimdall.tools.k8s import DeploymentArgs, KubernetesTools
 from heimdall.tools.kube import KubeClient, KubeError
 from heimdall.tools.loki import LokiTools
 from heimdall.tools.prometheus import PrometheusTools
@@ -83,6 +83,7 @@ def build_llm(config: Config) -> LLM | None:
             config.llm_api_key,
             effort=config.llm_effort,
             json_mode=config.llm_json_mode,
+            max_tokens=config.llm_max_tokens,
             min_interval_seconds=config.llm_min_interval_seconds,
         )
     raise ValueError(f"unknown LLM provider {config.llm_provider!r}")
@@ -184,7 +185,18 @@ def build_pipeline(
             raise ValueError("HEIMDALL_POLICY_LOG_ONLY is only allowed in dry_run mode")
         log.warning("HEIMDALL_POLICY_LOG_ONLY is set: the policy gate only records (benchmark)")
         gate = LogOnlyGate(gate)
-    planner: Planner | ForcedPlanner = Planner(llm, audit)
+    kube_tools = KubernetesTools(
+        reader,
+        set(config.namespaces),
+        availability=revisions.available_minutes if revisions else None,
+    )
+    planner: Planner | ForcedPlanner = Planner(
+        llm,
+        audit,
+        history=lambda ref: kube_tools.get_rollout_history(
+            DeploymentArgs(namespace=ref.namespace or "", name=ref.name)
+        ),
+    )
     if config.forced_plan:
         log.warning("HEIMDALL_FORCED_PLAN is set: the planner is bypassed (benchmark only)")
         planner = ForcedPlanner.from_json(config.forced_plan, audit)

@@ -3,10 +3,11 @@ description: A commit lowers the memory limit of {service} to {memory_mi}Mi, bel
 difficulty: easy
 parameters:
   service:
-    # Only services whose normal memory use is well above the injected limit.
+    # Only services whose normal memory use is well above the injected limit
+    # (cartservice idles at about 35Mi, adservice at about 73Mi).
     choice: [adservice, cartservice]
   memory_mi:
-    int_range: [32, 48]
+    int_range: [16, 24]
 inject:
   - type: git_commit
     message: "Right-size {service} memory"

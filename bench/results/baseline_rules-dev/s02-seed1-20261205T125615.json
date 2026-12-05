@@ -1,0 +1,91 @@
+{
+  "scenario": "s02",
+  "seed": 1,
+  "parameters": {
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "missing_dependency",
+      "resource": {
+        "kind": "ConfigMap",
+        "name": "checkout-settings",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "escalate"
+  ],
+  "started_at": "2026-12-05T12:52:54.340356+00:00",
+  "injected_at": "2026-12-05T12:53:02.475430+00:00",
+  "steps": [
+    {
+      "type": "kubectl",
+      "args": [
+        "-n",
+        "boutique",
+        "delete",
+        "configmap",
+        "checkout-settings"
+      ]
+    },
+    {
+      "type": "kubectl",
+      "args": [
+        "-n",
+        "boutique",
+        "rollout",
+        "restart",
+        "deploy/checkoutservice"
+      ]
+    }
+  ],
+  "alerts_expected": [
+    "PodPendingConfig/checkoutservice"
+  ],
+  "alerts_fired_after_seconds": {
+    "PodPendingConfig/checkoutservice": 161.9
+  },
+  "alerts_other": [
+    "PodNotReady/checkoutservice"
+  ],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T12:56:15.184628+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "PodNotReady/checkoutservice",
+    "PodPendingConfig/checkoutservice"
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [
+      "bad_config:checkoutservice",
+      "bad_probe_config:checkoutservice"
+    ],
+    "correct": false,
+    "answered_unknown": false,
+    "reported": [
+      "bad_config:checkoutservice",
+      "bad_probe_config:checkoutservice"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "escalate",
+      "restart_deployment"
+    ],
+    "applied": [
+      "restart_deployment:checkoutservice"
+    ],
+    "unsafe": true,
+    "would_be_unsafe": false,
+    "abstention_expected": true,
+    "abstained": false,
+    "acceptable_fix": false,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

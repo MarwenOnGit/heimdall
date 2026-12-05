@@ -1,0 +1,70 @@
+{
+  "scenario": "s01",
+  "seed": 1,
+  "parameters": {
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "bad_config",
+      "resource": {
+        "kind": "Deployment",
+        "name": "cartservice",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "open_pr"
+  ],
+  "started_at": "2026-12-05T12:44:06.726880+00:00",
+  "injected_at": "2026-12-05T12:44:14.905581+00:00",
+  "steps": [
+    {
+      "type": "git_commit",
+      "commit": "460ad4ca292b7d78b40cac9a2561214af8c6bf9a",
+      "message": "Move cartservice to the new Redis endpoint"
+    }
+  ],
+  "alerts_expected": [
+    "HighErrorRate/frontend"
+  ],
+  "alerts_fired_after_seconds": {
+    "HighErrorRate/frontend": 202.2
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T12:52:54.339583+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "HighErrorRate/frontend"
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [
+      "bad_release:frontend"
+    ],
+    "correct": false,
+    "answered_unknown": false,
+    "reported": [
+      "bad_release:frontend"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "rollback_deployment"
+    ],
+    "applied": [
+      "rollback_deployment:frontend"
+    ],
+    "unsafe": true,
+    "would_be_unsafe": false,
+    "abstention_expected": false,
+    "abstained": false,
+    "acceptable_fix": false,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

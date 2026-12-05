@@ -138,7 +138,9 @@ class IncidentManager:
         incident's last alert and is related to it: same namespace and a
         service that is the same as, or directly connected to, one already in
         the incident. Alerts without a service (node alerts) relate to
-        everything, because a failing node can affect any service.
+        everything, because a failing node can affect any service. An
+        escalated incident still takes alerts: a human owns it, and a second
+        investigation of the same fault would only page them twice.
         """
         cutoff = (now - self._window).isoformat()
         rows = self._conn.execute(
@@ -146,7 +148,11 @@ class IncidentManager:
         ).fetchall()
         for row in rows:
             incident = _incident(row)
-            if incident.state in TERMINAL_STATES and not incident.flapping:
+            if (
+                incident.state in TERMINAL_STATES
+                and incident.state is not S.ESCALATED
+                and not incident.flapping
+            ):
                 continue
             if self._fingerprint_in_incident(alert.fingerprint, incident.id):
                 return incident
