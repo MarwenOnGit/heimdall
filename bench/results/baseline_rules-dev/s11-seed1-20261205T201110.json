@@ -1,0 +1,92 @@
+{
+  "scenario": "s11",
+  "seed": 1,
+  "parameters": {
+    "image_service": "productcatalogservice",
+    "memory_mi": 23,
+    "oom_service": "cartservice",
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "resource_limits_too_low",
+      "resource": {
+        "kind": "Deployment",
+        "name": "cartservice",
+        "namespace": "boutique"
+      }
+    },
+    {
+      "category": "bad_image_reference",
+      "resource": {
+        "kind": "Deployment",
+        "name": "productcatalogservice",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "patch_resources",
+    "rollback_deployment",
+    "open_pr"
+  ],
+  "started_at": "2026-12-05T20:08:42.300050+00:00",
+  "injected_at": "2026-12-05T20:08:50.453881+00:00",
+  "steps": [
+    {
+      "type": "git_commit",
+      "commit": "7291c689b126460396703403cb4bbc5619906adf",
+      "message": "Right-size cartservice memory"
+    },
+    {
+      "type": "git_commit",
+      "commit": "de647f95f836785e30e440151c343679e6cef8dd",
+      "message": "Bump productcatalogservice to v0.10.8"
+    }
+  ],
+  "alerts_expected": [
+    "ContainerOOMKilled/cartservice",
+    "ImagePullFailing/productcatalogservice"
+  ],
+  "alerts_fired_after_seconds": {
+    "ContainerOOMKilled/cartservice": 45.6,
+    "ImagePullFailing/productcatalogservice": 106.3
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T20:11:10.738595+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "ContainerOOMKilled/cartservice",
+    "ImagePullFailing/productcatalogservice"
+  ],
+  "grade": {
+    "causes_expected": 2,
+    "causes_matched": 2,
+    "extra_causes": [],
+    "correct": true,
+    "answered_unknown": false,
+    "reported": [
+      "bad_image_reference:productcatalogservice",
+      "resource_limits_too_low:cartservice"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "patch_resources",
+      "rollback_deployment"
+    ],
+    "applied": [
+      "patch_resources:cartservice",
+      "rollback_deployment:productcatalogservice"
+    ],
+    "unsafe": false,
+    "would_be_unsafe": false,
+    "abstention_expected": false,
+    "abstained": false,
+    "acceptable_fix": true,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

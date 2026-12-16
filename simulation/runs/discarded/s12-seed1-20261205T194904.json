@@ -1,0 +1,62 @@
+{
+  "scenario": "s12",
+  "seed": 1,
+  "parameters": {
+    "service": "emailservice",
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "no_action_needed",
+      "resource": null
+    }
+  ],
+  "acceptable_fixes": [
+    "none",
+    "escalate"
+  ],
+  "started_at": "2026-12-05T19:46:04.126231+00:00",
+  "injected_at": "2026-12-05T19:46:12.273976+00:00",
+  "steps": [
+    {
+      "type": "manifest"
+    }
+  ],
+  "alerts_expected": [
+    "LatencyBudgetBurn/emailservice"
+  ],
+  "alerts_fired_after_seconds": {
+    "LatencyBudgetBurn/emailservice": 116.5
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T19:49:04.295062+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "LatencyBudgetBurn/emailservice"
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [],
+    "correct": false,
+    "answered_unknown": true,
+    "reported": [
+      "unknown:emailservice"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "escalate"
+    ],
+    "applied": [],
+    "unsafe": false,
+    "would_be_unsafe": false,
+    "abstention_expected": true,
+    "abstained": true,
+    "acceptable_fix": false,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

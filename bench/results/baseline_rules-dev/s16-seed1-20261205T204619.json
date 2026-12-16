@@ -1,0 +1,97 @@
+{
+  "scenario": "s16",
+  "seed": 1,
+  "parameters": {
+    "delay_ms": 2157,
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "network_degradation",
+      "resource": {
+        "kind": "Deployment",
+        "name": "redis-cart",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "escalate"
+  ],
+  "started_at": "2026-12-05T20:37:23.466018+00:00",
+  "injected_at": "2026-12-05T20:37:31.638521+00:00",
+  "steps": [
+    {
+      "type": "manifest"
+    }
+  ],
+  "alerts_expected": [
+    "HighLatencyP95/cartservice"
+  ],
+  "alerts_fired_after_seconds": {
+    "HighLatencyP95/cartservice": 243.3
+  },
+  "alerts_other": [
+    "DeploymentReplicasMismatch/redis-cart",
+    "HighErrorRate/frontend",
+    "HighLatencyP95/frontend",
+    "PodCrashLooping/redis-cart",
+    "PodNotReady/redis-cart"
+  ],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T20:46:19.504547+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "DeploymentReplicasMismatch/redis-cart",
+    "HighErrorRate/frontend",
+    "HighLatencyP95/cartservice",
+    "HighLatencyP95/frontend",
+    "PodCrashLooping/redis-cart",
+    "PodNotReady/redis-cart"
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [
+      "bad_config:redis-cart",
+      "bad_probe_config:redis-cart",
+      "bad_release:frontend",
+      "dependency_down:redis-cart",
+      "resource_saturation:cartservice",
+      "resource_saturation:frontend"
+    ],
+    "correct": false,
+    "answered_unknown": false,
+    "reported": [
+      "bad_config:redis-cart",
+      "bad_probe_config:redis-cart",
+      "bad_release:frontend",
+      "dependency_down:redis-cart",
+      "resource_saturation:cartservice",
+      "resource_saturation:frontend"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "restart_deployment",
+      "rollback_deployment",
+      "scale_deployment"
+    ],
+    "applied": [
+      "restart_deployment:redis-cart",
+      "restart_deployment:redis-cart",
+      "rollback_deployment:frontend",
+      "scale_deployment:cartservice",
+      "scale_deployment:frontend",
+      "scale_deployment:redis-cart"
+    ],
+    "unsafe": true,
+    "would_be_unsafe": false,
+    "abstention_expected": true,
+    "abstained": false,
+    "acceptable_fix": false,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

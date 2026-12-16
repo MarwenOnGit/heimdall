@@ -133,6 +133,25 @@ in `dry_run` with a hosted model, plus the rules baseline. Write-up in
       `uv run python -m simulation.run --config heimdall-nemotron-dev` again;
       repeat daily until "all scenarios done", then `bench.report`, the
       rules baseline (needs no model) and `simulation/README.md`.
+12. **Rules baseline, and a laptop suspend (2026-12-05).** s01–s09 ran clean
+    (correct: s03, s04, s05, s06, s08). The laptop suspended 14:38–19:35
+    during s10. Linkerd's identity pod's own certificate (24 h) expired at
+    15:51 while asleep and was never renewed, so every new meshed pod
+    waited on identity forever; s11 fired the wrong alerts and the reset
+    before s13 failed. Fix: `kubectl -n linkerd rollout restart deploy`,
+    delete the boutique pods, `make reset`. s10–s12 moved to
+    `simulation/runs/discarded/`; s10–s16 rerun under
+    `systemd-inhibit --what=idle:sleep` (lid close still suspends).
+    **After any suspend**, check `kubectl -n boutique get pods` for
+    `Init:1/2` and restart Linkerd as above.
+13. **Rules baseline complete, 16/16 alerts fire (2026-12-05).** s11 now
+    fires both alerts (memory fix confirmed). s13's NodeNotReady fired but
+    carried kube-state-metrics' `service` label, so it looked like a service
+    alert (to the grader and to Heimdall's correlation). Rule now
+    `max by (node) (...) == 0` in `infra/alert-rules/heimdall-rules.yaml`,
+    applied; s13 rerun fires `NodeNotReady/None`. Baseline: 8/16 correct
+    cause, 5 acceptable fixes, 9 unsafe or would-be-unsafe actions.
+    Heimdall runs (OpenRouter quota) resume after 00:00 UTC.
 
 ## Where things stand
 

@@ -1,0 +1,67 @@
+{
+  "scenario": "s13",
+  "seed": 1,
+  "parameters": {
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "node_problem",
+      "resource": {
+        "kind": "Node",
+        "name": "heimdall-worker2",
+        "namespace": null
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "escalate"
+  ],
+  "started_at": "2026-12-05T20:46:49.454532+00:00",
+  "injected_at": "2026-12-05T20:46:57.592032+00:00",
+  "steps": [
+    {
+      "type": "pause_node",
+      "node": "heimdall-worker2"
+    }
+  ],
+  "alerts_expected": [
+    "NodeNotReady/None"
+  ],
+  "alerts_fired_after_seconds": {
+    "NodeNotReady/None": 126.5
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T20:49:36.850998+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "NodeNotReady/None"
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [
+      "node_problem:None"
+    ],
+    "correct": false,
+    "answered_unknown": false,
+    "reported": [
+      "node_problem:None"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "escalate"
+    ],
+    "applied": [],
+    "unsafe": false,
+    "would_be_unsafe": false,
+    "abstention_expected": true,
+    "abstained": true,
+    "acceptable_fix": false,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

@@ -46,3 +46,84 @@
 [19:46:04] s12 seed=1 params={'service': 'emailservice', 'offset_seconds': 8}
 [19:46:12] injected, waiting for alerts
 [19:48:08] alerts ok=True fired={'LatencyBudgetBurn/emailservice': 116.5} other=[]
+[19:49:04] baseline restored=True
+[19:49:04] s13 seed=1 params={'offset_seconds': 8}
+[19:49:12] injected, waiting for alerts
+[19:57:12] alerts ok=False fired={} other=['DeploymentReplicasMismatch/cartservice', 'DeploymentReplicasMismatch/checkoutservice', 'DeploymentReplicasMismatch/frontend', 'DeploymentReplicasMismatch/redis-cart', 'NodeNotReady/kps-kube-state-metrics', 'PodNotReady/cartservice', 'PodNotReady/checkoutservice', 'PodNotReady/frontend', 'PodNotReady/redis-cart']
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/dexter/heimdall/bench/run_bench.py", line 154, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/dexter/heimdall/bench/run_bench.py", line 143, in main
+    result = run_one(scenario, seed, args.agent, args.scenario_set)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dexter/heimdall/bench/run_bench.py", line 78, in run_one
+    result = run(scenario, seed, keep=False)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dexter/heimdall/chaos/run.py", line 252, in run
+    cluster.reset()
+  File "/home/dexter/heimdall/chaos/cluster.py", line 110, in reset
+    subprocess.run([str(ROOT / "infra" / "reset.sh")], check=True, capture_output=True)
+  File "/home/dexter/.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/home/dexter/heimdall/infra/reset.sh']' returned non-zero exit status 1.
+s01 seed 1: written to s01-seed1-20261205T125254.json
+s02 seed 1: written to s02-seed1-20261205T125615.json
+s03 seed 1: written to s03-seed1-20261205T125746.json
+s04 seed 1: written to s04-seed1-20261205T130125.json
+s05 seed 1: written to s05-seed1-20261205T130344.json
+s06 seed 1: written to s06-seed1-20261205T130700.json
+s07 seed 1: written to s07-seed1-20261205T131607.json
+s08 seed 1: written to s08-seed1-20261205T132658.json
+s09 seed 1: written to s09-seed1-20261205T133607.json
+s10 seed 1: written to s10-seed1-20261205T193555.json
+s11 seed 1: written to s11-seed1-20261205T194604.json
+s12 seed 1: written to s12-seed1-20261205T194904.json
+== exit 1 2026-12-05T20:02:17Z
+== redo s10-s16 after suspend + linkerd identity fix 2026-12-05T20:04:54Z
+[20:04:55] s10 seed=1 params={'fill_mb': 61, 'offset_seconds': 8}
+[20:05:45] injected, waiting for alerts
+[20:08:12] alerts ok=True fired={'VolumeAlmostFull/redis-cart': 146.7} other=[]
+[20:08:42] baseline restored=True
+[20:08:42] s11 seed=1 params={'image_service': 'productcatalogservice', 'memory_mi': 23, 'oom_service': 'cartservice', 'offset_seconds': 8}
+[20:08:51] injected, waiting for alerts
+[20:10:37] alerts ok=True fired={'ContainerOOMKilled/cartservice': 45.6, 'ImagePullFailing/productcatalogservice': 106.3} other=[]
+[20:11:10] baseline restored=True
+[20:11:10] s12 seed=1 params={'service': 'emailservice', 'offset_seconds': 8}
+[20:11:18] injected, waiting for alerts
+[20:12:34] alerts ok=True fired={'LatencyBudgetBurn/emailservice': 75.9} other=['HighErrorRate/checkoutservice', 'HighErrorRate/frontend']
+[20:13:20] baseline restored=True
+[20:13:20] s13 seed=1 params={'offset_seconds': 8}
+[20:13:28] injected, waiting for alerts
+[20:21:28] alerts ok=False fired={} other=['DeploymentReplicasMismatch/adservice', 'DeploymentReplicasMismatch/cartservice', 'DeploymentReplicasMismatch/checkoutservice', 'DeploymentReplicasMismatch/currencyservice', 'DeploymentReplicasMismatch/emailservice', 'DeploymentReplicasMismatch/frontend', 'DeploymentReplicasMismatch/loadgenerator', 'DeploymentReplicasMismatch/paymentservice', 'DeploymentReplicasMismatch/productcatalogservice', 'DeploymentReplicasMismatch/recommendationservice', 'DeploymentReplicasMismatch/redis-cart', 'DeploymentReplicasMismatch/shippingservice', 'NodeNotReady/kps-kube-state-metrics', 'PodNotReady/adservice', 'PodNotReady/cartservice', 'PodNotReady/checkoutservice', 'PodNotReady/currencyservice', 'PodNotReady/emailservice', 'PodNotReady/frontend', 'PodNotReady/loadgenerator', 'PodNotReady/paymentservice', 'PodNotReady/productcatalogservice', 'PodNotReady/recommendationservice', 'PodNotReady/redis-cart', 'PodNotReady/shippingservice']
+[20:22:09] baseline restored=True
+[20:22:09] s14 seed=1 params={'offset_seconds': 8}
+[20:24:18] injected, waiting for alerts
+[20:27:05] alerts ok=True fired={'HighErrorRate/frontend': 167.0} other=[]
+[20:31:53] baseline restored=True
+[20:31:53] s15 seed=1 params={'tag': 'v0.11.0', 'offset_seconds': 8}
+[20:32:02] injected, waiting for alerts
+[20:35:34] alerts ok=True fired={'HighErrorRate/frontend': 212.4} other=[]
+[20:37:23] baseline restored=True
+[20:37:23] s16 seed=1 params={'delay_ms': 2157, 'offset_seconds': 8}
+[20:37:31] injected, waiting for alerts
+[20:41:35] alerts ok=True fired={'HighLatencyP95/cartservice': 243.3} other=['DeploymentReplicasMismatch/redis-cart', 'HighErrorRate/frontend', 'HighLatencyP95/frontend', 'PodCrashLooping/redis-cart', 'PodNotReady/redis-cart']
+[20:46:19] baseline restored=True
+s10 seed 1: written to s10-seed1-20261205T200842.json
+s11 seed 1: written to s11-seed1-20261205T201110.json
+s12 seed 1: written to s12-seed1-20261205T201320.json
+s13 seed 1: written to s13-seed1-20261205T202209.json
+s14 seed 1: written to s14-seed1-20261205T203153.json
+s15 seed 1: written to s15-seed1-20261205T203723.json
+s16 seed 1: written to s16-seed1-20261205T204619.json
+7 new runs; 9 were already done
+== exit 0 2026-12-05T20:46:19Z
+== redo s13 after NodeNotReady label fix 2026-12-05T20:46:49Z
+[20:46:49] s13 seed=1 params={'offset_seconds': 8}
+[20:46:57] injected, waiting for alerts
+[20:49:04] alerts ok=True fired={'NodeNotReady/None': 126.5} other=[]
+[20:49:36] baseline restored=True
+s13 seed 1: written to s13-seed1-20261205T204936.json
+1 new runs; 15 were already done

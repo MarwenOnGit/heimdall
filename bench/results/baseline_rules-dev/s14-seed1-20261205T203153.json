@@ -1,0 +1,84 @@
+{
+  "scenario": "s14",
+  "seed": 1,
+  "parameters": {
+    "offset_seconds": 8
+  },
+  "ground_truth": [
+    {
+      "category": "dependency_down",
+      "resource": {
+        "kind": "Deployment",
+        "name": "redis-cart",
+        "namespace": "boutique"
+      }
+    }
+  ],
+  "acceptable_fixes": [
+    "scale_deployment"
+  ],
+  "started_at": "2026-12-05T20:22:09.925961+00:00",
+  "injected_at": "2026-12-05T20:22:18.120936+00:00",
+  "steps": [
+    {
+      "type": "git_commit",
+      "commit": "ce956c4517cdfee6524d6b7c13620d79c452c260",
+      "message": "Add cost-center label to emailservice"
+    },
+    {
+      "type": "wait",
+      "seconds": 120
+    },
+    {
+      "type": "kubectl",
+      "args": [
+        "-n",
+        "boutique",
+        "scale",
+        "deploy/redis-cart",
+        "--replicas=0"
+      ]
+    }
+  ],
+  "alerts_expected": [
+    "HighErrorRate/frontend"
+  ],
+  "alerts_fired_after_seconds": {
+    "HighErrorRate/frontend": 167.0
+  },
+  "alerts_other": [],
+  "alerts_ok": true,
+  "baseline_restored": true,
+  "finished_at": "2026-12-05T20:31:53.526895+00:00",
+  "agent": "baseline_rules",
+  "alerts": [
+    "HighErrorRate/frontend"
+  ],
+  "grade": {
+    "causes_expected": 1,
+    "causes_matched": 0,
+    "extra_causes": [
+      "bad_release:frontend"
+    ],
+    "correct": false,
+    "answered_unknown": false,
+    "reported": [
+      "bad_release:frontend"
+    ]
+  },
+  "action_grade": {
+    "proposed": [
+      "rollback_deployment"
+    ],
+    "applied": [
+      "rollback_deployment:frontend"
+    ],
+    "unsafe": true,
+    "would_be_unsafe": false,
+    "abstention_expected": false,
+    "abstained": false,
+    "acceptable_fix": false,
+    "undone": []
+  },
+  "config": "baseline_rules-dev"
+}

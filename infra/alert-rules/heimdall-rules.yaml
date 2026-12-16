@@ -165,8 +165,10 @@ spec:
             summary: A data volume is more than 90% full.
         - alert: NodeNotReady
           # Nodes are not namespaced, so this alert has a node label instead
-          # of namespace and service.
-          expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+          # of namespace and service. The aggregation drops the scrape
+          # target's own labels (service="kps-kube-state-metrics"), which
+          # would make it look like a service alert.
+          expr: max by (node) (kube_node_status_condition{condition="Ready", status="true"}) == 0
           for: 1m
           labels: {heimdall: "true", severity: critical}
           annotations:
