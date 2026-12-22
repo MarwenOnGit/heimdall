@@ -8,7 +8,7 @@ from bench.metrics import expected_calibration_error, pass_k, summarize, wilson
 from bench.report import render
 from chaos.grader import grade_actions, success_rate_drops, with_success_rate_drops
 from chaos.model import load_all
-from chaos.run import force_plan, restore_plan, write_drops
+from chaos.run import force_plan, policy_decides, restore_plan, write_drops
 
 DEV = Path(__file__).parents[2] / "chaos/scenarios/dev"
 FRONTEND = {"kind": "Deployment", "namespace": "boutique", "name": "frontend"}
@@ -154,13 +154,35 @@ def test_a_variant_sets_its_switch_and_removes_it_again(monkeypatch) -> None:
     assert set(run_bench.VARIANTS) == {"gate-off", "single-shot", "no-search"}
 
 
-def test_a_forced_plan_puts_the_mode_back_as_it_was(monkeypatch) -> None:
+@pytest.mark.parametrize("deployed", ["true", "false", ""])
+def test_a_batch_asks_nobody_and_puts_the_approval_setting_back(monkeypatch, deployed) -> None:
+    changes: list[str] = []
+
+    def kubectl(*args: str, **kw: object) -> str:
+        if "set" in args:
+            changes.append(args[-1])
+        return deployed if "get" in args else ""
+
+    monkeypatch.setattr("chaos.cluster.kubectl", kubectl)
+
+    with pytest.raises(RuntimeError), policy_decides():
+        during = list(changes)
+        raise RuntimeError("the batch broke")
+
+    asked = deployed == "true"
+    assert during == (["HEIMDALL_APPROVE_EVERY_FIX=false"] if asked else [])
+    assert changes[1:] == (["HEIMDALL_APPROVE_EVERY_FIX=true"] if asked else [])
+
+
+def test_a_forced_plan_puts_the_settings_back_as_they_were(monkeypatch) -> None:
     scenario = next(s for s in load_all(run_bench.SCENARIOS / "dev") if s.forced_plan)
     calls: list[tuple[str, ...]] = []
 
     def kubectl(*args: str, **kw: object) -> str:
         calls.append(args)
-        return "dry_run" if "get" in args else ""
+        if "get" not in args:
+            return ""
+        return "dry_run" if "HEIMDALL_MODE" in args[-1] else "true"
 
     monkeypatch.setattr("chaos.cluster.kubectl", kubectl)
 
@@ -168,17 +190,20 @@ def test_a_forced_plan_puts_the_mode_back_as_it_was(monkeypatch) -> None:
     restore_plan(before)
 
     env = [c for c in calls if "set" in c]
-    assert before == "dry_run"
-    assert env[0][-1] == "HEIMDALL_MODE=live" and env[0][-2].startswith("HEIMDALL_FORCED_PLAN=")
+    assert before == {"HEIMDALL_MODE": "dry_run", "HEIMDALL_APPROVE_EVERY_FIX": "true"}
+    assert env[0][-3].startswith("HEIMDALL_FORCED_PLAN=")
+    # Nobody is there to approve it, and an expired approval would look like an undone fix.
+    assert env[0][-2:] == ("HEIMDALL_MODE=live", "HEIMDALL_APPROVE_EVERY_FIX=false")
     # Removing the variable would leave Heimdall in observe mode for the rest of a batch.
-    assert env[1][-2:] == ("HEIMDALL_FORCED_PLAN-", "HEIMDALL_MODE=dry_run")
+    assert env[1][-3:] == ("HEIMDALL_FORCED_PLAN-", "HEIMDALL_MODE=dry_run",
+                           "HEIMDALL_APPROVE_EVERY_FIX=true")  # fmt: skip
 
 
 def test_a_mode_that_was_not_set_is_removed_again(monkeypatch) -> None:
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr("chaos.cluster.kubectl", lambda *args, **kw: calls.append(args) or "")
 
-    restore_plan("")
+    restore_plan({"HEIMDALL_MODE": ""})
 
     assert calls[0][-2:] == ("HEIMDALL_FORCED_PLAN-", "HEIMDALL_MODE-")
 

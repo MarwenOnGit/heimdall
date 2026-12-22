@@ -74,6 +74,7 @@ class World:
         recovers: list[bool] | None = None,
         approvals: bool = False,
         gitea: FakeGitea | None = None,
+        approve_every_fix: bool = False,
     ) -> None:
         conn = connect(tmp_path / "db.sqlite")
         self.audit = AuditLog(conn)
@@ -99,7 +100,7 @@ class World:
         self.pipeline = Pipeline(
             Planner(self.llm, self.audit),
             InputBuilder(self.kube.client(), self.actions, mode="live" if live else "dry_run",
-                         gitops=self.gitops),
+                         approve_every_fix=approve_every_fix, gitops=self.gitops),
             OpaEvalGate(OPA),
             Executor(self.kube.client(), self.kube.client(), self.actions, self.audit,
                      dry_run=not live, gitops=self.gitops),
@@ -396,7 +397,7 @@ def test_approval_is_void_if_the_target_changed_meanwhile(tmp_path: Path) -> Non
     pending = world.pipeline.remediate(diagnosis).awaiting
     assert pending is not None and world.approvals is not None
     approved = world.approvals.decide(pending.id, world.approvals.token(pending), approve=True)
-    world.kube.deployments["redis-cart"]["metadata"]["resourceVersion"] = "101"
+    world.kube.deployments["redis-cart"]["metadata"].update(resourceVersion="101", generation=2)
 
     result = world.pipeline.resume(approved, approved=True)
 
@@ -406,6 +407,74 @@ def test_approval_is_void_if_the_target_changed_meanwhile(tmp_path: Path) -> Non
     current = world.approvals.get(pending.id)
     assert current is not None and current.status is ApprovalStatus.VOID
     assert world.state(diagnosis) is IncidentState.ESCALATED
+
+
+def test_an_approval_survives_pods_that_come_and_go(tmp_path: Path) -> None:
+    """A crash-looping pod changes the Deployment's status, and with it the
+    resource version, every time it restarts. Nobody changed the target."""
+    world, diagnosis = redis_world(tmp_path, live=True, recovers=[True])
+    pending = world.pipeline.remediate(diagnosis).awaiting
+    assert pending is not None and world.approvals is not None
+    approved = world.approvals.decide(pending.id, world.approvals.token(pending), approve=True)
+    world.kube.deployments["redis-cart"]["metadata"]["resourceVersion"] = "101"
+
+    result = world.pipeline.resume(approved, approved=True)
+
+    assert statuses(result) == [("scale_deployment", "allow", "executed")]
+    # The write itself is still tied to what the policy just looked at.
+    assert world.kube.patches[0]["body"]["metadata"]["resourceVersion"] == "101"
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_every_change_waits_for_a_human_when_asked_to(tmp_path: Path, live: bool) -> None:
+    """The policy alone would allow both of these (scenario s05's rollback)."""
+    steps = [proposal("rollback_deployment", to_revision=1), proposal("restart_deployment"),
+             proposal("escalate", name=None, summary="tell the owner")]  # fmt: skip
+    world = World(tmp_path, steps, live=live, recovers=[True, True], approvals=True,
+                  approve_every_fix=True)  # fmt: skip
+    planner_check = "heimdall.agent.planner.check"
+    diagnosis = world.diagnosed("bad_release", "frontend")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(planner_check, lambda *_: None)  # two writes for one cause
+        result = world.pipeline.remediate(diagnosis)
+    assert world.approvals is not None
+
+    for step in ("rollback_deployment", "restart_deployment"):
+        pending = result.awaiting
+        assert pending is not None and pending.proposal.type == step
+        assert result.steps[-1][1].reasons == ["a human approves every change"]
+        assert world.state(diagnosis) is IncidentState.AWAITING_APPROVAL
+        approved = world.approvals.decide(pending.id, world.approvals.token(pending), approve=True)
+        result = world.pipeline.resume(approved, approved=True)
+
+    assert result.awaiting is None  # handing over changes nothing, so it does not ask
+    assert [p["dry_run"] for p in world.kube.patches] == [not live] * 2
+
+
+@pytest.mark.parametrize("named", ["frontend", None])
+def test_the_only_container_is_patched_whatever_the_model_calls_it(
+    tmp_path: Path, named: str | None
+) -> None:
+    fix = proposal("patch_resources", container=named, limits={"memory": "200Mi"})
+    world = World(tmp_path, [fix])
+    result = world.pipeline.remediate(world.diagnosed("resource_limits_too_low", "frontend"))
+
+    assert statuses(result) == [("patch_resources", "allow", "dry_run")]
+    (container,) = world.kube.patches[0]["body"]["spec"]["template"]["spec"]["containers"]
+    assert container == {"name": "server", "resources": {"limits": {"memory": "200Mi"}}}
+
+
+def test_a_wrong_name_among_several_containers_is_refused(tmp_path: Path) -> None:
+    fix = proposal("patch_resources", container="frontend", limits={"memory": "200Mi"})
+    world = World(tmp_path, [fix])
+    spec = world.kube.deployments["frontend"]["spec"]["template"]["spec"]
+    spec["containers"].append({"name": "sidecar", "image": "x"})
+
+    result = world.pipeline.remediate(world.diagnosed("resource_limits_too_low", "frontend"))
+
+    assert statuses(result) == [("patch_resources", "deny", "denied")]
+    assert result.steps[0][1].reasons == ["frontend has no container named 'frontend'"]
+    assert world.kube.patches == []
 
 
 def test_approval_does_not_override_a_freeze(tmp_path: Path) -> None:

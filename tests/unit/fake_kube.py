@@ -32,6 +32,7 @@ def deployment(
             "namespace": "boutique",
             "uid": f"uid-{name}",
             "resourceVersion": resource_version,
+            "generation": 1,
             "labels": labels,
             "annotations": {"deployment.kubernetes.io/revision": str(revision)},
         },

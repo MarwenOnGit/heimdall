@@ -15,7 +15,7 @@ from heimdall.core.actions import ActionStore
 from heimdall.core.models import ActionProposal, ActionType, Diagnosis, ResourceRef
 from heimdall.core.revisions import RevisionTracker
 from heimdall.executor.gitops import GitOps, GitOpsError
-from heimdall.tools.k8s import MESH_CONTAINERS
+from heimdall.tools.k8s import app_container
 from heimdall.tools.kube import KubeClient, KubeError
 
 STATEFUL_LABEL = "heimdall.io/stateful"
@@ -35,6 +35,9 @@ class PolicyInput:
     # The version of the target the policy decided on. The executor sends it
     # back as a precondition, so a change in between makes the write fail.
     resource_version: str | None
+    # Changes only when someone changes the target, not when its pods come and
+    # go, which moves the resource version too. An approval is tied to this.
+    config_version: str | None = None
 
 
 def _minutes(since: str, until: datetime) -> int:
@@ -49,6 +52,7 @@ class InputBuilder:
         actions: ActionStore,
         *,
         mode: str,
+        approve_every_fix: bool = False,
         gitops: GitOps | None = None,
         revisions: RevisionTracker | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -57,6 +61,7 @@ class InputBuilder:
         self._kube = kube
         self._actions = actions
         self._mode = mode
+        self._approve_every_fix = approve_every_fix
         self._gitops = gitops
         self._clock = clock
 
@@ -87,8 +92,9 @@ class InputBuilder:
             "current": {},
             "mode": self._mode,
             "frozen": self._actions.frozen(),
+            "approve_every_fix": self._approve_every_fix,
         }
-        version = None
+        version = config_version = None
         if proposal.type is ActionType.OPEN_PR and proposal.target is not None:
             # What the pull request would contain is worked out here, from
             # git, so the policy judges the real change and not a description.
@@ -102,10 +108,12 @@ class InputBuilder:
                 data["action"].update(files=revert.files, diff_lines=revert.diff_lines)
         elif proposal.target is not None:
             deployment = self._deployment(proposal.target)
-            version = deployment["metadata"].get("resourceVersion")
-            data["current"] = self._current(deployment, proposal.container)
+            meta = deployment["metadata"]
+            version = meta.get("resourceVersion")
+            config_version = f"{meta.get('uid')}/{meta.get('generation')}"
+            data["current"] = self._current(deployment, proposal)
             data["revision_history"] = self._revisions(proposal.target, deployment)
-        return PolicyInput(data, version)
+        return PolicyInput(data, version, config_version)
 
     def _deployment(self, target: ResourceRef) -> dict[str, Any]:
         path = f"/apis/apps/v1/namespaces/{target.namespace}/deployments/{target.name}"
@@ -117,16 +125,12 @@ class InputBuilder:
                 raise TargetMissing(f"Deployment {target.namespace}/{target.name}") from e
             raise
 
-    def _current(self, deployment: dict[str, Any], container: str | None) -> dict[str, Any]:
-        containers = [
-            c
-            for c in deployment["spec"]["template"]["spec"]["containers"]
-            if c["name"] not in MESH_CONTAINERS
-        ]
-        chosen = next((c for c in containers if c["name"] == container), None)
-        if chosen is None and containers:
-            chosen = containers[0]
-        limits = (chosen or {}).get("resources", {}).get("limits", {})
+    def _current(self, deployment: dict[str, Any], proposal: ActionProposal) -> dict[str, Any]:
+        wanted = proposal.container if proposal.type is ActionType.PATCH_RESOURCES else None
+        container = app_container(deployment, wanted)
+        if container is None:
+            raise CannotBuild(f"{proposal.name} has no container named {wanted!r}")
+        limits = container.get("resources", {}).get("limits", {})
         labels = deployment["metadata"].get("labels", {})
         return {
             "replicas": deployment["spec"].get("replicas", 0),

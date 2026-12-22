@@ -42,7 +42,7 @@ def test_approval_with_the_right_token_is_recorded(store: ApprovalStore) -> None
 
     assert decided.status is ApprovalStatus.APPROVED
     assert decided.proposal == scale()
-    assert decided.resource_version == "100"
+    assert decided.target_version == "100"
 
 
 def test_rejection_is_recorded(store: ApprovalStore) -> None:

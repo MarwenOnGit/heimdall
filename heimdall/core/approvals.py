@@ -1,7 +1,7 @@
 """Human approval for actions the policy will not run on its own.
 
 An approval authorizes one exact action on one exact version of its target.
-The token is an HMAC over the action's hash, the target's resource version
+The token is an HMAC over the action's hash, the target's version
 and the expiry, so it cannot be reused for a different action, a changed
 target, or after it expires. Nothing a workload or a commit can write creates
 or approves one: only a request carrying the token does.
@@ -38,7 +38,7 @@ class Approval:
     incident_id: str
     proposal: ActionProposal
     action_hash: str
-    resource_version: str | None
+    target_version: str | None
     expires_at: datetime
     status: ApprovalStatus
 
@@ -61,20 +61,20 @@ class ApprovalStore:
 
     def token(self, approval: Approval) -> str:
         message = "|".join(
-            [approval.id, approval.action_hash, approval.resource_version or "",
+            [approval.id, approval.action_hash, approval.target_version or "",
              approval.expires_at.isoformat()]
         )  # fmt: skip
         return hmac.new(self._secret, message.encode(), hashlib.sha256).hexdigest()
 
     def request(
-        self, incident_id: str, proposal: ActionProposal, resource_version: str | None
+        self, incident_id: str, proposal: ActionProposal, target_version: str | None
     ) -> Approval:
         approval = Approval(
             id=secrets.token_hex(8),
             incident_id=incident_id,
             proposal=proposal,
             action_hash=idempotency_key(incident_id, proposal),
-            resource_version=resource_version,
+            target_version=target_version,
             expires_at=self._clock() + self._expiry,
             status=ApprovalStatus.PENDING,
         )
@@ -86,7 +86,7 @@ class ApprovalStore:
                 incident_id,
                 proposal.model_dump_json(exclude_none=True),
                 approval.action_hash,
-                resource_version,
+                target_version,
                 approval.expires_at.isoformat(),
                 approval.status,
             ),
@@ -96,6 +96,13 @@ class ApprovalStore:
     def get(self, approval_id: str) -> Approval | None:
         row = self._conn.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
         return _approval(row) if row else None
+
+    def pending(self) -> list[Approval]:
+        rows = self._conn.execute(
+            "SELECT * FROM approvals WHERE status = ? ORDER BY expires_at",
+            (ApprovalStatus.PENDING,),
+        ).fetchall()
+        return [_approval(row) for row in rows]
 
     def _set(self, approval_id: str, status: ApprovalStatus) -> Approval:
         self._conn.execute(
@@ -160,7 +167,7 @@ def _approval(row: sqlite3.Row) -> Approval:
         incident_id=row["incident_id"],
         proposal=ActionProposal.model_validate_json(row["proposal_json"]),
         action_hash=row["action_hash"],
-        resource_version=row["resource_version"],
+        target_version=row["resource_version"],
         expires_at=datetime.fromisoformat(row["expires_at"]),
         status=ApprovalStatus(row["status"]),
     )

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Heimdall</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <a class="skip" href="#view">Skip to content</a>
+  <header class="banner"><img src="/static/banner.svg" alt="Heimdall" width="1600" height="150"></header>
+  <div class="bar">
+    <nav id="nav" aria-label="Pages"></nav>
+    <div id="status" class="status" aria-label="System status"></div>
+  </div>
+  <main id="view" tabindex="-1"><p class="empty">Reading the cluster…</p></main>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <noscript>The console needs JavaScript.</noscript>
+  <script src="/static/charts.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

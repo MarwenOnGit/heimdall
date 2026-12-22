@@ -84,6 +84,9 @@ spec:
             # dry_run: plan, check policy, and send allowed actions to the API
             # server as dry runs. Nothing in the cluster is changed.
             - {name: HEIMDALL_MODE, value: dry_run}
+            # A human approves every change to the cluster. With "false" the
+            # policy asks only for the risky ones; benchmark batches use that.
+            - {name: HEIMDALL_APPROVE_EVERY_FIX, value: "true"}
             - {name: HEIMDALL_ACTOR_TOKEN_FILE, value: /var/run/heimdall/actor/token}
             - {name: HEIMDALL_OPA_URL, value: "http://127.0.0.1:8181"}
             # Signs approval tokens. Without it, actions that need approval
@@ -96,6 +99,11 @@ spec:
             - name: HEIMDALL_WEBHOOK
               valueFrom:
                 secretKeyRef: {name: heimdall-webhook, key: url, optional: true}
+            # Checks that pushes reported to /webhooks/gitea come from Gitea.
+            # Created by infra/gitea/seed.sh, which registers the webhook.
+            - name: HEIMDALL_GITEA_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef: {name: heimdall-gitea-webhook, key: secret, optional: true}
           readinessProbe:
             httpGet: {path: /healthz, port: http}
           livenessProbe:
@@ -159,7 +167,7 @@ spec:
   selector: {app.kubernetes.io/name: heimdall}
   ports: [{port: 8000, targetPort: http, name: http}]
 ---
-# Only Alertmanager (alerts) and Prometheus (metrics) may connect.
+# Only Alertmanager (alerts), Prometheus (metrics) and Gitea (pushes) may connect.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -176,6 +184,10 @@ spec:
           podSelector:
             matchExpressions:
               - {key: app.kubernetes.io/name, operator: In, values: [alertmanager, prometheus]}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: gitea}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: gitea}
       ports: [{port: 8000}]
 ---
 apiVersion: monitoring.coreos.com/v1

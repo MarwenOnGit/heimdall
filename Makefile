@@ -1,10 +1,11 @@
-.PHONY: help preflight tools up down reset test lint
+.PHONY: help preflight tools up down reset test lint console
 
 help:
 	@echo "make preflight  check the machine"
 	@echo "make tools      download pinned CLI tools into .bin/"
 	@echo "make up         create the cluster and install everything (idempotent)"
 	@echo "make reset      return the running cluster to the baseline state"
+	@echo "make console    web console on http://127.0.0.1:8700"
 	@echo "make down       delete the cluster and the local registry"
 	@echo "make test       unit tests and policy tests"
 	@echo "make test-integration  RBAC and admission checks against the cluster"
@@ -22,6 +23,9 @@ up:
 
 reset:
 	@infra/reset.sh
+
+console:
+	uv run python -m console
 
 down:
 	@infra/teardown.sh

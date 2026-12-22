@@ -40,10 +40,15 @@ class Config:
     mode: str
     approval_secret: str
     webhook_url: str | None
+    # Signs the webhooks Gitea sends to /webhooks/gitea. Unset: no endpoint.
+    gitea_webhook_secret: str | None
     public_url: str
     verify_timeout_seconds: float
     actor_token_file: Path | None
     opa_url: str
+    # A human approves every action that changes the cluster, not only the ones
+    # the policy finds risky.
+    approve_every_fix: bool = False
     # Off for the "without search" benchmark comparison.
     search_past_incidents: bool = True
     # Anthropic: low, medium, high, xhigh or max. "openai": sent as
@@ -118,10 +123,12 @@ class Config:
             mode=os.environ.get("HEIMDALL_MODE", "observe"),
             approval_secret=os.environ.get("HEIMDALL_APPROVAL_SECRET", ""),
             webhook_url=os.environ.get("HEIMDALL_WEBHOOK") or None,
+            gitea_webhook_secret=os.environ.get("HEIMDALL_GITEA_WEBHOOK_SECRET") or None,
             public_url=os.environ.get("HEIMDALL_PUBLIC_URL", "http://localhost:8000"),
             verify_timeout_seconds=float(os.environ.get("HEIMDALL_VERIFY_TIMEOUT_SECONDS", "300")),
             actor_token_file=path("HEIMDALL_ACTOR_TOKEN_FILE"),
             opa_url=os.environ.get("HEIMDALL_OPA_URL", "http://127.0.0.1:8181"),
+            approve_every_fix=os.environ.get("HEIMDALL_APPROVE_EVERY_FIX", "false") == "true",
             search_past_incidents=os.environ.get("HEIMDALL_SEARCH_PAST_INCIDENTS", "true")
             != "false",
             llm_effort=os.environ.get("HEIMDALL_LLM_EFFORT") or None,

@@ -27,6 +27,7 @@ verification → undo or PR → postmortem. Start with `README.md`, then
 | Lint and types | `make lint` |
 | Build the lab (about 5 min warm) | `make up` |
 | Return the cluster to baseline | `make reset` |
+| Web console on http://127.0.0.1:8700 | `make console` |
 | Rebuild and roll out Heimdall's image | `deploy/build.sh` |
 | Admission and RBAC checks on the cluster | `make test-integration` |
 | One scenario with Heimdall | `uv run python -m chaos.run s05 --seed 1 --agent` |
@@ -47,6 +48,6 @@ try to get around that.
 
 `heimdall/` the service (agent, executor, policy, llm, tools, report) ·
 `chaos/` scenarios and runner · `bench/` benchmark runner, metrics, report ·
-`infra/` the lab · `deploy/` Heimdall's manifests · `tests/` ·
+`console/` the web console (local, uses kubectl) · `infra/` the lab · `deploy/` Heimdall's manifests · `tests/` ·
 `docs/` architecture, decisions, threat model, results ·
 `simulation/` the real-alert simulation runs and their write-up.

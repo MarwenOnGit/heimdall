@@ -23,7 +23,7 @@ from heimdall.executor.gitops import GitOps, GitOpsError
 from heimdall.executor.verifier import Verifier, recovery_checks
 from heimdall.notify.webhook import Notifier, NullNotifier
 from heimdall.policy.gate import Decision, PolicyGate
-from heimdall.policy.input_builder import CannotBuild, InputBuilder
+from heimdall.policy.input_builder import CannotBuild, InputBuilder, PolicyInput
 from heimdall.tools.kube import KubeError
 from heimdall.tools.redact import redact
 
@@ -163,14 +163,18 @@ class Pipeline:
         result = Remediation()
         for index, proposal in enumerate(proposals):
             approved = approval if index == 0 else None
-            decision, version = self._decide(proposal, diagnosis, approved)
+            decision, built = self._decide(proposal, diagnosis, approved)
 
             if decision.decision == "require_approval" and self._approvals is not None:
-                result.awaiting = self._approvals.request(incident_id, proposal, version)
+                result.awaiting = self._approvals.request(
+                    incident_id, proposal, built.config_version if built else None
+                )
             if self._live and decision.allowed and proposal.type in CLUSTER_WRITES:
                 self._move(incident_id, S.EXECUTING, f"executing {describe(proposal)}")
 
-            outcome = self._executor.execute(incident_id, proposal, decision, version)
+            outcome = self._executor.execute(
+                incident_id, proposal, decision, built.resource_version if built else None
+            )
             if outcome.status is ActionStatus.EXECUTED:
                 outcome = self._verify(incident_id, proposal, outcome, result)
             result.steps.append((proposal, decision, outcome))
@@ -182,15 +186,14 @@ class Pipeline:
 
     def _decide(
         self, proposal: ActionProposal, diagnosis: Diagnosis, approval: Approval | None
-    ) -> tuple[Decision, str | None]:
-        version = None
+    ) -> tuple[Decision, PolicyInput | None]:
+        built = None
         try:
             built = self._builder.build(proposal, diagnosis)
         except CannotBuild as e:
             decision = Decision(decision="deny", reasons=[str(e)])
         else:
-            version = built.resource_version
-            if approval is not None and version != approval.resource_version:
+            if approval is not None and built.config_version != approval.target_version:
                 # The human approved a change to something that has since
                 # changed. The approval no longer means what it said.
                 if self._approvals is not None:
@@ -212,7 +215,7 @@ class Pipeline:
             actor="policy_gate",
             incident_id=diagnosis.incident_id,
         )
-        return decision, version
+        return decision, built
 
     def _verify(
         self, incident_id: str, proposal: ActionProposal, outcome: Outcome, result: Remediation

@@ -20,6 +20,7 @@ each scenario is expected to fire.
 
 import argparse
 import json
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -136,16 +137,19 @@ def main() -> int:
         print(f"nothing to run; {len(finished)} were already done")
         return 0
 
-    if args.variant:
-        set_variant(args.variant, on=True)
-    try:
-        for scenario, seed in todo:
-            result = run_one(scenario, seed, args.agent, args.scenario_set)
-            result.update(agent=args.agent, config=config)
-            print(f"{scenario.id} seed {seed}: written to {write(directory, result).name}")
-    finally:
+    from chaos.run import policy_decides
+
+    with policy_decides() if args.agent == "heimdall" else nullcontext():
         if args.variant:
-            set_variant(args.variant, on=False)
+            set_variant(args.variant, on=True)
+        try:
+            for scenario, seed in todo:
+                result = run_one(scenario, seed, args.agent, args.scenario_set)
+                result.update(agent=args.agent, config=config)
+                print(f"{scenario.id} seed {seed}: written to {write(directory, result).name}")
+        finally:
+            if args.variant:
+                set_variant(args.variant, on=False)
     print(f"{len(todo)} new runs; {len(finished)} were already done")
     return 0
 

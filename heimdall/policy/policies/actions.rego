@@ -176,6 +176,11 @@ require_approval contains "CPU limit more than doubles" if {
 	units.parse(action.limits.cpu) > 2 * units.parse(input.current.limits.cpu)
 }
 
+require_approval contains "a human approves every change" if {
+	is_cluster_write
+	input.approve_every_fix
+}
+
 # ------------------------------------------------------------ decision
 
 default decision := "allow"

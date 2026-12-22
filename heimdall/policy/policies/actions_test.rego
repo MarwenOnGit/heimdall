@@ -213,6 +213,18 @@ test_deny_wins_over_approval if {
 
 # ---------------------------------------------------------- approval
 
+test_every_cluster_write_needs_approval_when_asked_to if {
+	every a in [{"type": "restart_deployment"}, {"type": "rollback_deployment", "to_revision": 6}, {"type": "scale_deployment", "replicas": 3}] {
+		req := object.union(with_action(a), {"approve_every_fix": true})
+		decide(req) == {"decision": "require_approval", "reasons": ["a human approves every change"]}
+		decide(object.union(req, {"approved": true})).decision == "allow"
+	}
+}
+
+test_saying_nothing_is_wrong_never_needs_approval if {
+	decide(object.union(base, {"action": {"type": "none"}, "approve_every_fix": true})).decision == "allow"
+}
+
 test_approval_lifts_require_approval if {
 	redis := object.union(scale(3), {"current": object.union(base.current, {"stateful": true}), "approved": true})
 	decide(redis) == {"decision": "allow", "reasons": ["approved by a human: target is stateful"]}

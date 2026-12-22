@@ -38,6 +38,7 @@ class EventType(StrEnum):
     VERIFICATION = "verification"
     ROLLBACK = "rollback"
     ESCALATION = "escalation"
+    TAKEN_OVER = "taken_over"
     FREEZE = "freeze"
     ANCHOR = "anchor"
 

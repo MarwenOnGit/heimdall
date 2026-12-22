@@ -26,14 +26,20 @@ GITOPS_REPO = "heimdall/gitops"
 KUSTOMIZATION = "online-boutique/kustomization.yaml"
 
 
-def kubectl(*args: str, stdin: str | None = None, check: bool = True) -> str:
-    result = subprocess.run(
-        ["kubectl", "--context", CONTEXT, *args],
-        input=stdin,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def kubectl(
+    *args: str, stdin: str | None = None, check: bool = True, timeout: float | None = None
+) -> str:
+    try:
+        result = subprocess.run(
+            ["kubectl", "--context", CONTEXT, *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError(f"kubectl {' '.join(args)} failed: no answer in {timeout}s") from e
     if check and result.returncode != 0:
         raise RuntimeError(f"kubectl {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout

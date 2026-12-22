@@ -131,7 +131,7 @@ nothing changes. `live` applies allowed actions for real.
    sends the firing ones to Heimdall's webhook. Rule annotations never
    template in values a workload controls, because the model reads them.
 2. **Ingest.** The webhook needs a bearer token, and a NetworkPolicy lets only
-   Alertmanager and Prometheus connect. The raw alert is stored and the call
+   Alertmanager, Prometheus and Gitea connect. The raw alert is stored and the call
    returns 202 at once; everything after this runs in a worker.
 3. **Confirm.** Heimdall asks Prometheus itself whether `ALERTS` shows that
    alert firing with the same labels. If not, the alert is recorded as
@@ -188,9 +188,12 @@ nothing changes. `live` applies allowed actions for real.
    replicas between 1 and 5, limits at most doubled, rollbacks only to a
    revision that was healthy for ten minutes, and nothing at all while
    `heimdall freeze` is on. If OPA cannot be reached, the answer is deny.
-3. **Approval.** Actions that need a human (scaling Redis, for example) go to
-   a chat webhook with a link. The token is an HMAC over the exact action and
-   the version of the object it was computed for. It works once and expires
+3. **Approval.** As deployed, a human approves every action that changes the
+   cluster (`HEIMDALL_APPROVE_EVERY_FIX`). With that off, only the risky ones
+   ask: a stateful target such as Redis, or a limit that more than doubles.
+   The request goes to the [console](#the-console), and to a chat webhook
+   with a link if one is set. The token is an HMAC over the exact action and
+   the configuration of the object it was computed for. It works once and expires
    after 15 minutes. After approval the policy runs again on fresh state, so
    a stale approval cannot authorize a changed situation.
 4. **Execute.** The executor takes a lock on the Deployment, saves its
@@ -246,7 +249,7 @@ stateDiagram-v2
     mitigated --> resolved: pull request merged
     rolled_back --> escalated
     resolved --> [*]
-    escalated --> [*]
+    escalated --> resolved: a person closes it
 ```
 
 Every non-final state can also go to `escalated` or `failed` (not drawn).
@@ -290,7 +293,7 @@ choices that differ from it are recorded in [docs/decisions.md](docs/decisions.m
 | M10 – M11 | not started |
 
 This is a first prototype: the whole path from alert to postmortem exists in
-code and is covered by 454 unit, property and injection tests plus 36 policy
+code and is covered by 515 unit, property and injection tests plus 38 policy
 rule tests. What is missing is live mode on the cluster (applying, verifying
 and undoing a real fix) and enough benchmark runs to say how accurate it is.
 
@@ -314,7 +317,7 @@ and unknown images are all rejected by the API server itself). All 45 cases
 pass on the cluster, including 7 for the Argo CD Application.
 
 **Alert ingest.** Alertmanager posts to Heimdall with a bearer token; a
-NetworkPolicy lets only Alertmanager and Prometheus connect. Every alert is
+NetworkPolicy lets only Alertmanager, Prometheus and Gitea connect. Every alert is
 then confirmed against Prometheus, so a forged payload cannot invent an
 incident even with a valid token. Related alerts are grouped into one incident
 using the service dependency graph (a Redis outage is one incident, not three).
@@ -350,7 +353,7 @@ confidence threshold; anything else is dropped and the incident is escalated.
 
 For each proposal Heimdall builds the policy input itself, from the live
 cluster and its own action record, never from model text. The OPA policy then
-decides allow, needs approval or deny (36 rule tests, plus a property test
+decides allow, needs approval or deny (38 rule tests, plus a property test
 that throws random proposals at the real engine and checks that nothing
 unsafe is let through). The gate denies when OPA cannot be reached.
 
@@ -376,13 +379,23 @@ offending commit. The incident is `mitigated` until a human merges it;
 Heimdall notices the merge, resumes sync and marks it `resolved`. Heimdall
 never merges.
 
-**Human approval.** Actions the policy will not allow on its own (scaling
-Redis, for example) are sent to a chat webhook with a link. The token in the
-link is an HMAC over the exact action and the version of the object it was
-computed for, works once, and expires after 15 minutes. Opening the link
+**Human approval.** Every action that changes the cluster waits in the
+console, and is sent to a chat webhook with a link if one is set
+([why every one](docs/decisions.md)). The token in the
+link is an HMAC over the exact action and the configuration of the object it
+was computed for, works once, and expires after 15 minutes. Opening the link
 only shows the request; deciding takes a POST. After approval the policy
-runs again on fresh state, and if the target has changed the approval is
+runs again on fresh state, and if someone changed the target the approval is
 void.
+
+**Handover.** When Heimdall stops, a person can take the incident over: their
+name goes on it and Heimdall is frozen until they mark it resolved. What they
+did goes into the report, and into searches over past incidents.
+
+**Console.** `make console` opens a web page for the person on call; see
+[The console](#the-console). It has run on the cluster once: an incident was
+followed from the alert to the approval request. Approving and denying there
+have only been tested with a fake cluster behind Heimdall's real API.
 
 **Postmortems.** When an incident closes, a report is built from the audit
 log and nothing else: timeline with the audit sequence number of every
@@ -497,6 +510,23 @@ The raw files are in `bench/results/` and the reports in `simulation/runs/`.
   ([why](docs/decisions.md)).
 - `HighLatencyP95` uses one threshold for every service.
 
+## The console
+
+`make console` serves a web page on http://127.0.0.1:8700 for the person on
+call. It runs on your machine and uses your own `kubectl` access.
+
+| Page | What it is for |
+|---|---|
+| Incidents | Where each incident stands, the proposed fix next to the metrics it is about, and **Approve** or **Deny**. When Heimdall stops: **Take over**, which freezes it, and **Mark resolved**, with a note for the report. Below that: the diagnosis with its evidence, the plan with the policy's answer, and the full timeline |
+| Services | Which service depends on which, what is failing, and every metric per service |
+| Logs | Search the shop's logs, or Heimdall's own |
+| Webhooks | Every delivery between Alertmanager, Gitea, Heimdall and chat, and whether it was accepted. A push to `main` or a pull request also raises a notice on every page |
+| Simulations | Break the shop on purpose and watch Heimdall respond. Only scenarios with a run that worked from fault to diagnosis can be started |
+| Settings | Dry run or live, the kill switch, the AI provider, and links to Grafana, Argo CD, Gitea, Prometheus, Alertmanager and the shop |
+
+An approval from the console goes through the same endpoint, token and second
+policy check as one from chat ([why](docs/decisions.md)).
+
 ## Roadmap
 
 The prototype shows that the whole path can be built so that safety holds
@@ -545,6 +575,7 @@ make up                # create the cluster and install everything (about 25 min
 make test              # unit tests and policy tests
 make test-integration  # RBAC and admission policy checks against the cluster
 make reset             # return the cluster to the baseline state
+make console           # web console on http://127.0.0.1:8700
 make down              # delete the cluster
 
 uv run heimdall incident list                     # what Heimdall has seen
@@ -564,6 +595,8 @@ HEIMDALL_LLM_API_KEY=... infra/llm-api.sh <base-url> <model> [seconds-between-re
 make up                         # switches Heimdall over
 infra/llm-api.sh --remove       # and `make up` again to go back
 ```
+
+The console's Settings page does the same switch, after testing the key.
 
 A warning about load: the cluster, the workload's load generator and a local
 model on the GPU together push a laptop hard, and the suite runs for hours.

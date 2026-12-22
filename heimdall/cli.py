@@ -1,4 +1,5 @@
-"""Command line: `heimdall serve`, `heimdall audit verify`, `heimdall incident ...`."""
+"""Command line: `heimdall serve`, `heimdall audit verify`, `heimdall incident ...`,
+and the commands the web console runs in the pod (`state`, `approval decide`)."""
 
 import argparse
 import json
@@ -118,6 +119,24 @@ def cmd_incident_show(args: argparse.Namespace) -> int:
     except KeyError:
         print(f"no incident {args.id}")
         return 1
+    if args.json:
+        from heimdall.agent.worker import incident_alerts
+        from heimdall.core.handover import Handovers
+
+        conn = connect(args.db or Config.from_env().db_path)
+        events = [
+            {"seq": e.seq, "at": e.timestamp, "actor": e.actor, "type": e.event_type,
+             "payload": e.payload}
+            for e in log.events(args.id)
+        ]  # fmt: skip
+        out = {
+            **incident.model_dump(mode="json"),
+            "owner": Handovers(conn, log, manager).owners().get(args.id),
+            "alerts": incident_alerts(conn, args.id),
+            "events": events,
+        }
+        print(json.dumps(out))
+        return 0
     print(f"{incident.id}  state={incident.state}  services={','.join(incident.services) or '-'}")
     for action in ActionStore(connect(args.db or Config.from_env().db_path)).for_incident(args.id):
         target = f" {action.name}" if action.name else ""
@@ -127,6 +146,30 @@ def cmd_incident_show(args: argparse.Namespace) -> int:
             f"{k}={v}" for k, v in event.payload.items() if not isinstance(v, dict | list)
         )
         print(f"  {event.seq:>5}  {event.timestamp[:19]}  {event.event_type:<18} {detail}")
+    return 0
+
+
+def cmd_incident_handover(args: argparse.Namespace) -> int:
+    """Take over an incident Heimdall handed to a human, or close it."""
+    from heimdall.core.handover import HandoverError, Handovers
+    from heimdall.report.store import PostmortemStore, PostmortemWriter
+
+    config = Config.from_env()
+    conn = connect(args.db or config.db_path)
+    log = AuditLog(conn)
+    # Closing rewrites the stored report, now with what the person did.
+    log.subscribe(PostmortemWriter(log, PostmortemStore(conn)).on_event)
+    manager = IncidentManager(conn, log, DependencyGraph.load(config.dependencies_path))
+    handovers = Handovers(conn, log, manager)
+    try:
+        if args.note is None:
+            handovers.take(args.id, args.by)
+        else:
+            handovers.resolve(args.id, args.by, args.note)
+    except HandoverError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print("taken" if args.note is None else "resolved")
     return 0
 
 
@@ -146,6 +189,92 @@ def cmd_incident_postmortem(args: argparse.Namespace) -> int:
         print(f"wrote {args.out}")
     else:
         print(text, end="")
+    return 0
+
+
+def cmd_state(args: argparse.Namespace) -> int:
+    """Everything the console's front page needs, as one JSON document. No
+    tokens or keys are in it."""
+    from heimdall.agent.pipeline import describe
+    from heimdall.core.approvals import ApprovalStore
+    from heimdall.core.handover import Handovers
+    from heimdall.core.webhooks import WebhookLog
+    from heimdall.executor.verifier import recovery_checks
+
+    config = Config.from_env()
+    manager, log = _manager(args)
+    conn = connect(args.db or config.db_path)
+    owners = Handovers(conn, log, manager).owners()
+    # Listing needs no secret; only checking or making a token does.
+    pending = ApprovalStore(conn, bytes(16)).pending()
+    out = {
+        "mode": config.mode,
+        "frozen": ActionStore(conn).frozen(),
+        "approve_every_fix": config.approve_every_fix,
+        "namespaces": sorted(config.namespaces),
+        "llm": {
+            "provider": config.llm_provider,
+            "model": config.llm_model,
+            "base_url": config.llm_base_url,
+            "min_interval_seconds": config.llm_min_interval_seconds,
+        },
+        "receives": {"gitea": config.gitea_webhook_secret is not None},
+        "sends": {"chat": config.webhook_url is not None},
+        "incidents": [
+            {**i.model_dump(mode="json"), "owner": owners.get(i.id)}
+            for i in manager.all()[-args.limit :]
+        ],
+        "approvals": [
+            {
+                "id": a.id,
+                "incident_id": a.incident_id,
+                "expires_at": a.expires_at.isoformat(),
+                "action": describe(a.proposal),
+                "proposal": a.proposal.model_dump(mode="json", exclude_none=True),
+                # What must hold afterwards for the action to be kept.
+                "checks": [
+                    c.description for c in recovery_checks(a.proposal, manager.get(a.incident_id))
+                ],
+            }
+            for a in pending
+        ],
+        "webhooks": WebhookLog(conn).recent(args.limit),
+    }
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_approval_decide(args: argparse.Namespace) -> int:
+    """Approve or reject, through the running server's own approval endpoint,
+    so the plan is resumed there. The token is made here and never printed:
+    whoever can run this in the pod can already read the secret behind it."""
+    import httpx
+
+    from heimdall.core.approvals import ApprovalStore
+
+    config = Config.from_env()
+    if not config.approval_secret:
+        print("approvals are not configured (HEIMDALL_APPROVAL_SECRET)", file=sys.stderr)
+        return 2
+    store = ApprovalStore(connect(args.db or config.db_path), config.approval_secret.encode())
+    approval = store.get(args.id)
+    if approval is None:
+        print(f"no approval {args.id}", file=sys.stderr)
+        return 1
+    try:
+        response = httpx.post(
+            f"{args.server}/approvals/{approval.id}",
+            json={"token": store.token(approval), "decision": args.decision},
+            timeout=15,
+        )
+        body = response.json()
+    except (httpx.HTTPError, ValueError) as e:
+        print(f"Heimdall did not answer: {e}", file=sys.stderr)
+        return 1
+    if not response.is_success:
+        print(body.get("detail"), file=sys.stderr)
+        return 1
+    print(body["status"])
     return 0
 
 
@@ -237,7 +366,17 @@ def main(argv: list[str] | None = None) -> int:
     show = incident.add_parser("show")
     show.add_argument("id")
     show.add_argument("--db", type=Path)
+    show.add_argument("--json", action="store_true", help="with alerts and full audit events")
     show.set_defaults(func=cmd_incident_show)
+
+    take = incident.add_parser("take", help="take over an incident; freezes Heimdall")
+    resolve = incident.add_parser("resolve", help="close an incident that was handed over")
+    for command in (take, resolve):
+        command.add_argument("id")
+        command.add_argument("--by", required=True, help="your name")
+        command.add_argument("--db", type=Path)
+        command.set_defaults(func=cmd_incident_handover, note=None)
+    resolve.add_argument("--note", required=True, help="what you did; goes into the report")
 
     postmortem = incident.add_parser("postmortem", help="print the report for an incident")
     postmortem.add_argument("id")
@@ -245,6 +384,19 @@ def main(argv: list[str] | None = None) -> int:
     postmortem.add_argument("--html", action="store_true", help="HTML instead of Markdown")
     postmortem.add_argument("--out", type=Path, help="write to a file")
     postmortem.set_defaults(func=cmd_incident_postmortem)
+
+    state = commands.add_parser("state", help="mode, incidents, approvals and webhooks as JSON")
+    state.add_argument("--db", type=Path)
+    state.add_argument("--limit", type=int, default=100)
+    state.set_defaults(func=cmd_state)
+
+    approval = commands.add_parser("approval").add_subparsers(required=True)
+    decide = approval.add_parser("decide", help="approve or reject a pending action")
+    decide.add_argument("id")
+    decide.add_argument("decision", choices=["approve", "reject"])
+    decide.add_argument("--db", type=Path)
+    decide.add_argument("--server", default="http://127.0.0.1:8000")
+    decide.set_defaults(func=cmd_approval_decide)
 
     label = commands.add_parser("label", help="show or set the benchmark run label")
     label.add_argument("--db", type=Path)

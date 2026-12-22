@@ -24,6 +24,7 @@ from heimdall.core.confirm import PrometheusConfirmer
 from heimdall.core.incidents import IncidentManager
 from heimdall.core.revisions import RevisionTracker, RevisionWatcher
 from heimdall.core.store import connect
+from heimdall.core.webhooks import WebhookLog
 from heimdall.report.store import PostmortemStore, PostmortemWriter
 from heimdall.tools.dependencies import DependencyGraph
 
@@ -82,6 +83,8 @@ def build(config: Config) -> Heimdall:
     incidents.reconcile()
 
     approvals = build_approvals(config, conn)
+    # Its own connection: the API and the worker write to it from their threads.
+    webhooks = WebhookLog(connect(config.db_path))
     worker = None
     pipeline = None
     revisions = None
@@ -94,7 +97,9 @@ def build(config: Config) -> Heimdall:
         investigator = build_investigator(config, audit, llm, postmortems, tracker)
         actions = ActionStore(conn)
         revisions = RevisionWatcher(tracker)
-        pipeline = build_pipeline(config, audit, llm, incidents, actions, approvals, tracker)
+        pipeline = build_pipeline(
+            config, audit, llm, incidents, actions, approvals, tracker, webhooks
+        )
         worker = Worker(
             incidents,
             investigator,
@@ -114,5 +119,7 @@ def build(config: Config) -> Heimdall:
         confirmer=confirmer,
         approvals=approvals if pipeline is not None else None,
         on_decision=on_decision,
+        webhooks=webhooks,
+        gitea_secret=config.gitea_webhook_secret,
     )
     return Heimdall(config, conn, audit, incidents, anchorer, gitea_anchors, api, worker, revisions)

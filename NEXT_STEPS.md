@@ -1,7 +1,60 @@
 # Next steps
 
-Handover note, last updated on 2026-12-04. Read this first when picking the
+Handover note, last updated on 2026-12-22. Read this first when picking the
 project up again.
+
+## Web console (2026-12-22, run on the cluster once)
+
+`make console` serves http://127.0.0.1:8700: incidents with Approve and Deny
+next to the metrics, services, logs, webhooks, simulations and settings. Code
+in `console/`, reasons in decisions 36 to 39.
+
+Changed in Heimdall for it: a `webhooks` table, `POST /webhooks/gitea`
+(signed), `heimdall state`, `heimdall incident show --json`,
+`heimdall approval decide`. `infra/gitea/seed.sh` creates the signing secret
+and registers the webhook, and the NetworkPolicy lets Gitea in.
+
+**Seen working on the cluster** (after `make reset && make up`, no manual
+fixes needed): every metric, logs from Loki, alerts, Argo CD, the six tool
+links and both "Open in Grafana" links, a signed push from Gitea, and s03
+started from the page: right cause (0.95), approval requested, cluster
+restored. Nobody decided within 15 minutes, so the approval expired and the
+incident escalated.
+
+**Not yet done on the cluster:** pressing Approve or Deny, freezing, stopping
+a simulation, and switching the model. These worked with a stand-in for
+`kubectl`.
+
+**Added after the owner ran s05 and was asked nothing (2026-12-22):**
+
+- Every cluster write now waits for a human (`HEIMDALL_APPROVE_EVERY_FIX`,
+  "true" in `deploy/heimdall.yaml`). The policy alone let s05's rollback
+  through. Benchmark and simulation batches turn it off and back on; if one is
+  killed hard, check it: `make up` puts it back.
+- An approval no longer dies when a pod restarts, and a container that the
+  model calls by the Deployment's name is found (both in decision 38).
+- Handover: a notice, **Take over** (freezes Heimdall) and **Mark resolved**
+  (note goes into the report). `heimdall incident take|resolve`, a `handovers`
+  table, `heimdall/core/handover.py`, decision 39.
+- The runner waits up to 30 minutes for Heimdall, not 15, so an approval
+  cannot outlive its run.
+
+Rolled out to the cluster with `make up` the same day. Checked there: the
+policy now asks for s05's rollback, the audit chain verifies, and the console
+shows the handover card. Nobody has pressed Approve, Take over or Mark
+resolved on the cluster yet; the next s05 run is the chance to.
+
+**Found, not fixed:** `redact()` is quadratic on long text without spaces: a
+20,000-character word takes 10 s, on every tool result that contains one. The
+cause is the leading `[\w.-]*` in `_ASSIGNMENT`. It is also why
+`test_model_view_is_wrapped_truncated_and_flagged` takes 10 s.
+
+Do not give Loki a fixed `uid` in the Grafana values: Grafana refuses to
+change the id of a data source it already has, and provisioning then fails.
+
+Startable simulations: s01, s02, s03, s04, s05, s08, s10. The others have no
+saved run that went from the fault to a diagnosis; one that does makes the
+button appear by itself.
 
 ## Simulation log (2026-12-04, in progress)
 
@@ -163,7 +216,7 @@ in `dry_run` with a hosted model, plus the rules baseline. Write-up in
   or pull request → postmortem.
 - **Every item that can be done without the cluster is done.** What is left
   is running it (section 1) and measuring it (section 2).
-- 448 unit, property and injection tests and 36 OPA rule tests pass. `ruff`
+- 515 unit, property and injection tests and 38 OPA rule tests pass. `ruff`
   and `mypy` are clean.
 - **Nothing after M4 has run on the cluster.** That is the next job, and it
   will find bugs.
@@ -332,3 +385,4 @@ Then check, lightest first:
 | LLM providers | `heimdall/llm/` |
 | Admission and RBAC | `infra/admission/`, `infra/rbac/` |
 | Scenarios and runner | `chaos/` |
+| Web console | `console/` |

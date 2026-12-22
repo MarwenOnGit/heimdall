@@ -17,6 +17,7 @@ from heimdall.core.audit import AuditLog
 from heimdall.core.incidents import IncidentManager
 from heimdall.core.models import Incident, ResourceRef
 from heimdall.core.revisions import RevisionTracker
+from heimdall.core.webhooks import WebhookLog
 from heimdall.executor.executor import Executor
 from heimdall.executor.gitops import GitOps
 from heimdall.executor.verifier import Verifier
@@ -128,10 +129,10 @@ def first_look(graph: DependencyGraph, namespaces: frozenset[str]) -> FirstLook:
     return collect
 
 
-def build_notifier(config: Config) -> Notifier:
+def build_notifier(config: Config, webhooks: WebhookLog | None = None) -> Notifier:
     if config.webhook_url:
-        return WebhookNotifier(httpx.Client(timeout=10), config.webhook_url)
-    return NullNotifier()
+        return WebhookNotifier(httpx.Client(timeout=10), config.webhook_url, webhooks)
+    return NullNotifier(webhooks)
 
 
 def build_approvals(config: Config, conn: sqlite3.Connection) -> ApprovalStore | None:
@@ -150,6 +151,7 @@ def build_pipeline(
     actions: ActionStore,
     approvals: ApprovalStore | None = None,
     revisions: RevisionTracker | None = None,
+    webhooks: WebhookLog | None = None,
 ) -> Pipeline | None:
     """The remediation pipeline for the configured mode, or None in observe mode."""
     if config.single_shot and config.mode == "live":
@@ -202,7 +204,14 @@ def build_pipeline(
         planner = ForcedPlanner.from_json(config.forced_plan, audit)
     return Pipeline(
         planner,
-        InputBuilder(reader, actions, mode=config.mode, gitops=gitops, revisions=revisions),
+        InputBuilder(
+            reader,
+            actions,
+            mode=config.mode,
+            approve_every_fix=config.approve_every_fix,
+            gitops=gitops,
+            revisions=revisions,
+        ),
         gate,
         Executor(actor, reader, actions, audit, dry_run=not live, gitops=gitops),
         manager,
@@ -210,7 +219,7 @@ def build_pipeline(
         live=live,
         verifier=verifier,
         approvals=approvals,
-        notifier=build_notifier(config),
+        notifier=build_notifier(config, webhooks),
         gitops=gitops,
         public_url=config.public_url,
     )

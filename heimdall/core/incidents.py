@@ -26,7 +26,8 @@ TRANSITIONS: dict[IncidentState, frozenset[IncidentState]] = {
     S.MITIGATED: frozenset({S.RESOLVED, S.ESCALATED, S.FAILED}),
     S.ROLLED_BACK: frozenset({S.ESCALATED, S.FAILED}),
     S.RESOLVED: frozenset(),
-    S.ESCALATED: frozenset(),
+    # Only by a person; `transition` insists on a name.
+    S.ESCALATED: frozenset({S.RESOLVED}),
     S.FAILED: frozenset(),
 }
 
@@ -246,12 +247,16 @@ class IncidentManager:
             incidents = [i for i in incidents if i.state not in TERMINAL_STATES]
         return incidents
 
-    def transition(self, incident_id: str, to: IncidentState, *, reason: str) -> Incident:
-        """Move an incident to a new state. Every move is an audit event."""
+    def transition(
+        self, incident_id: str, to: IncidentState, *, reason: str, by: str | None = None
+    ) -> Incident:
+        """Move an incident to a new state. Every move is an audit event.
+        `by` names the person, when it was not Heimdall that moved it."""
         self._conn.execute("BEGIN IMMEDIATE")
         try:
             current = self.get(incident_id)
-            if to not in TRANSITIONS[current.state]:
+            handed_over = current.state is S.ESCALATED
+            if to not in TRANSITIONS[current.state] or (handed_over and by is None):
                 raise InvalidTransition(f"{incident_id}: {current.state} -> {to} is not allowed")
             self._conn.execute(
                 "UPDATE incidents SET state = ?, updated_at = ? WHERE id = ?",
@@ -263,8 +268,8 @@ class IncidentManager:
             raise
         self._audit.append(
             EventType.STATE_TRANSITION,
-            {"from": current.state, "to": to, "reason": reason},
-            actor="incident_manager",
+            {"from": current.state, "to": to, "reason": reason, **({"by": by} if by else {})},
+            actor="human" if by else "incident_manager",
             incident_id=incident_id,
         )
         return self.get(incident_id)

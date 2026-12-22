@@ -46,6 +46,8 @@ class HistoryTools:
                 lines.append(
                     f"  action={action.action} policy={action.decision} -> {action.status}"
                 )
+            if pm.resolution:
+                lines.append(f"  resolved by a human: {pm.resolution}")
         return "\n".join(lines)
 
     def tools(self) -> list[Tool]:

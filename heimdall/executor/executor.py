@@ -18,6 +18,7 @@ from heimdall.core.audit import AuditLog, EventType
 from heimdall.core.models import ActionProposal, ActionType
 from heimdall.executor.gitops import GitOps, GitOpsError
 from heimdall.policy.gate import Decision
+from heimdall.tools.k8s import app_container
 from heimdall.tools.kube import KubeClient, KubeError
 
 RESTART_ANNOTATION = "kubectl.kubernetes.io/restartedAt"
@@ -274,10 +275,11 @@ class Executor:
             return f"{base}/scale", {"spec": {"replicas": proposal.replicas}}, "merge"
 
         if proposal.type is ActionType.PATCH_RESOURCES:
-            container = {"name": proposal.container, "resources": {"limits": proposal.limits}}
-            if proposal.container is None:
-                container["name"] = self._containers(base)[0]["name"]
-            return base, _containers_patch([container]), "strategic-merge"
+            container = app_container(self._reader.get(base), proposal.container)
+            if container is None:
+                raise KubeError(404, f"no container named {proposal.container!r}")
+            change = {"name": container["name"], "resources": {"limits": proposal.limits}}
+            return base, _containers_patch([change]), "strategic-merge"
 
         if proposal.type is ActionType.ROLLBACK_DEPLOYMENT:
             # A rollback restores the images of the target revision and
@@ -286,12 +288,6 @@ class Executor:
             return base, _containers_patch(images), "strategic-merge"
 
         raise ValueError(f"{proposal.type} is not a cluster write")
-
-    def _containers(self, base: str) -> list[dict[str, Any]]:
-        containers: list[dict[str, Any]] = self._reader.get(base)["spec"]["template"]["spec"][
-            "containers"
-        ]
-        return containers
 
     def _revision_images(self, proposal: ActionProposal) -> list[dict[str, Any]]:
         listing = self._reader.get(f"/apis/apps/v1/namespaces/{proposal.namespace}/replicasets")

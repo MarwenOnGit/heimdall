@@ -305,3 +305,68 @@ and a second investigation of the same fault (11 more model requests, and a
 second page to the human who already owned it). Related alerts within the
 window now join an escalated incident. Resolved and failed incidents still
 take none: a fault that comes back after a fix is a new incident.
+
+## 36. The console runs on the operator's machine, not in the cluster
+
+The spec has no web interface. The console is a local page on 127.0.0.1 that
+does everything through `kubectl`, with the access of the person running it.
+In the cluster it would need a login, its own identity with rights to approve
+and to start faults, and a way in from outside: all new ways to attack
+Heimdall. Locally it can do nothing its user could not already do, so it has
+no login. It does refuse requests that other websites could make through the
+browser.
+
+An approval runs `heimdall approval decide` in the pod. That command makes the
+token there and posts it to the running server, so the console never holds a
+token, and the single use, the expiry and the second policy check all apply
+unchanged. The audit log records the decision as made by a human; it does not
+know which one, as with a link from chat.
+
+## 37. Webhook deliveries are logged apart from the audit log
+
+The console shows every webhook in and out, including pushes that Gitea now
+reports to Heimdall. They go into a table of their own that keeps the last
+500. The audit log is for what Heimdall saw and did, and a push is neither:
+Heimdall still reads git with its own tools, and never acts on what a webhook
+says. Commit messages are redacted, and an approval message is stored without
+its token.
+
+## 38. A human approves every change to the cluster
+
+In the spec the policy asks a human only about risky actions: a stateful
+target, or a limit that more than doubles. A rollback to a proven revision
+ran without asking, so the person on call saw incidents (s05) come and go with
+nothing to approve. The point of the console is that they decide, so as
+deployed every cluster write asks (`HEIMDALL_APPROVE_EVERY_FIX`). Pull
+requests do not: merging one is already a human decision. Undoing a fix that
+did not help does not ask either.
+
+Benchmark and simulation batches switch this off and put it back afterwards.
+Nobody watches them, and the published results were measured with the policy
+deciding alone. `chaos.run --agent` and the console's simulations do ask.
+
+Two things had to change for approvals to work in practice:
+
+- An approval was tied to the target's `resourceVersion`, which also moves
+  when a pod becomes ready or crashes. It is now tied to `uid` and
+  `generation`, which move only when someone changes the Deployment. The
+  write itself still carries the `resourceVersion` the policy just read.
+- The model sometimes gives the Deployment's name as the container's (seen in
+  s03). With one container there is no doubt which it meant, and that one is
+  used, by the policy and the executor alike. With several, a name that does
+  not match is denied.
+
+## 39. Taking over an incident freezes all of Heimdall
+
+An escalated incident used to be the end: no owner, no way to close it, and
+the human's fix in no report. Now a person can take it (one owner, first come)
+and mark it resolved with a note. Anyone may close it, because whoever took it
+may have gone home.
+
+Taking over sets the kill switch for everything, not only for that incident.
+Services depend on each other, so a fix for a neighbour can get in the way
+just as well. The freeze lifts when the last taken incident is closed, unless
+an operator set or lifted it by hand in the meantime.
+
+The name is whatever the person types. It says who to ask, not who is allowed:
+the console has no login (decision 36).

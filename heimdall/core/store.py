@@ -86,6 +86,23 @@ CREATE TABLE IF NOT EXISTS revision_availability (
     PRIMARY KEY (namespace, deployment, revision)
 );
 
+CREATE TABLE IF NOT EXISTS webhooks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    at          TEXT NOT NULL,
+    source      TEXT NOT NULL,
+    target      TEXT NOT NULL,
+    event       TEXT NOT NULL,
+    outcome     TEXT NOT NULL,
+    detail_json TEXT NOT NULL
+);
+
+-- Who took over an incident that was handed to a human.
+CREATE TABLE IF NOT EXISTS handovers (
+    incident_id TEXT PRIMARY KEY,
+    owner       TEXT NOT NULL,
+    taken_at    TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

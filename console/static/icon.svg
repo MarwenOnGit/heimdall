@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-66 -68 132 132"><defs>
+<linearGradient id="horn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2bd6"/><stop offset="1" stop-color="#3a0f58"/></linearGradient>
+<linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2f63"/><stop offset="1" stop-color="#0a0820"/></linearGradient>
+<filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="4"/></filter><filter id="soft"><feGaussianBlur stdDeviation="5"/></filter></defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+ <path d="M0 -58L50 -29V29L0 58L-50 29V-29Z" fill="#0b0820" stroke="#22d3ee" stroke-width="1.5" opacity=".95"/>
+ <path d="M0 -52L45 -26V26L0 52L-45 26V-26Z" fill="none" stroke="#ff2bd6" stroke-width=".8" opacity=".6"/>
+ <g filter="url(#soft)"><path d="M-23 -14C-44 -16 -60 -32 -56 -62C-47 -46 -36 -37 -17 -31Z M23 -14C44 -16 60 -32 56 -62C47 -46 36 -37 17 -31Z" fill="#ff2bd6" opacity=".55"/></g>
+ <path d="M-23 -14C-44 -16 -60 -32 -56 -62C-47 -46 -36 -37 -17 -31Z" fill="url(#horn)" stroke="#ff7ae6" stroke-width="1.6"/>
+ <path d="M23 -14C44 -16 60 -32 56 -62C47 -46 36 -37 17 -31Z" fill="url(#horn)" stroke="#ff7ae6" stroke-width="1.6"/>
+ <path d="M-49 -42L-41 -37M-42 -31L-33 -29M49 -42L41 -37M42 -31L33 -29" stroke="#ffd1f6" stroke-width="1.2"/>
+ <path d="M-27 -6C-27 -40 27 -40 27 -6V14L16 36L6 43V20H-6V43L-16 36L-27 14Z" fill="url(#steel)" stroke="#22d3ee" stroke-width="1.8"/>
+ <path d="M-27 -8H27" stroke="#22d3ee" stroke-width="1.2" opacity=".8"/>
+ <path d="M-4 -33H4L5 -8L3 20H-3L-5 -8Z" fill="#120d33" stroke="#22d3ee" stroke-width="1.2"/>
+ <path d="M0 -29V-13" stroke="#ff2bd6" stroke-width="1.6"/>
+ <path d="M-20 18V26L-13 32M20 18V26L13 32M-15 -26L-19 -14M15 -26L19 -14" stroke="#22d3ee" stroke-width="1" fill="none" opacity=".8"/>
+ <g filter="url(#glow)"><path d="M-23 -1L-7 4L-8 10L-21 6Z M23 -1L7 4L8 10L21 6Z" fill="#fde047"/></g>
+ <path d="M-22 0L-8 4.5L-9 8.5L-20 5Z M22 0L8 4.5L9 8.5L20 5Z" fill="#fffbd6"/>
+</g></svg>

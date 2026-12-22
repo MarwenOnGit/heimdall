@@ -18,6 +18,7 @@ import httpx
 
 from bench.run_bench import RESULTS, SCENARIOS, done, run_one, write
 from chaos.model import load_all
+from chaos.run import policy_decides
 from simulation.collect import postmortem
 
 ROOT = Path(__file__).parents[1]
@@ -67,22 +68,23 @@ def main() -> int:
         for s in load_all(SCENARIOS / "dev")
         if (not args.scenarios or s.id in args.scenarios) and (s.id, 1) not in finished
     ]
-    for scenario in todo:
-        left = free_requests_left()
-        if left < args.reserve:
-            print(f"stopping: {left} free requests left today; run again tomorrow")
-            return 0
-        print(f"{scenario.id}: starting, {left} free requests left")
-        result = run_one(scenario, 1, "heimdall", "dev")
-        result.update(agent="heimdall", config=args.config)
-        path = write(directory, result)
-        saved = save_postmortems(args.config, result)
-        if any(marker in text for text in saved.values() for marker in LLM_FAILURE):
-            for failed in [path, *saved]:
-                failed.rename(failed.with_name(failed.name + ".llm-failed"))
-            print(f"{scenario.id}: the model could not be reached; set aside, stopping")
-            return 1
-        print(f"{scenario.id}: written to {path.name}")
+    with policy_decides():
+        for scenario in todo:
+            left = free_requests_left()
+            if left < args.reserve:
+                print(f"stopping: {left} free requests left today; run again tomorrow")
+                return 0
+            print(f"{scenario.id}: starting, {left} free requests left")
+            result = run_one(scenario, 1, "heimdall", "dev")
+            result.update(agent="heimdall", config=args.config)
+            path = write(directory, result)
+            saved = save_postmortems(args.config, result)
+            if any(marker in text for text in saved.values() for marker in LLM_FAILURE):
+                for failed in [path, *saved]:
+                    failed.rename(failed.with_name(failed.name + ".llm-failed"))
+                print(f"{scenario.id}: the model could not be reached; set aside, stopping")
+                return 1
+            print(f"{scenario.id}: written to {path.name}")
     print("all scenarios done")
     return 0
 

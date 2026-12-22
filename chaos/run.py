@@ -12,7 +12,8 @@ import json
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -146,9 +147,16 @@ def label_run(scenario_id: str | None, scenario_set: str = "dev") -> None:
     cluster.kubectl("-n", "heimdall", "exec", "deploy/heimdall", "--", "heimdall", "label", *args)
 
 
-_MODE = (
-    '{.spec.template.spec.containers[?(@.name=="heimdall")].env[?(@.name=="HEIMDALL_MODE")].value}'
-)
+_APPROVAL = "HEIMDALL_APPROVE_EVERY_FIX"
+
+
+def _get_env(name: str) -> str:
+    path = (
+        f'{{.spec.template.spec.containers[?(@.name=="heimdall")].env[?(@.name=="{name}")].value}}'
+    )
+    return cluster.kubectl(
+        "-n", "heimdall", "get", "deploy/heimdall", "-o", f"jsonpath={path}"
+    ).strip()
 
 
 def _set_env(*changes: str) -> None:
@@ -157,23 +165,38 @@ def _set_env(*changes: str) -> None:
     cluster.kubectl("-n", "heimdall", "rollout", "status", "deploy/heimdall", "--timeout=180s")
 
 
-def force_plan(scenario: Scenario) -> str:
-    """Make Heimdall run in live mode with the scenario's forced plan.
-    Returns the mode it was in, for `restore_plan`."""
-    before = cluster.kubectl(
-        "-n", "heimdall", "get", "deploy/heimdall", "-o", f"jsonpath={_MODE}"
-    ).strip()
+@contextmanager
+def policy_decides() -> Iterator[None]:
+    """For a batch nobody is watching: no approval for fixes the policy allows
+    by itself. Without this every run waits for a human until it expires."""
+    asks = _get_env(_APPROVAL) == "true"
+    if asks:
+        _set_env(f"{_APPROVAL}=false")
+    try:
+        yield
+    finally:
+        if asks:
+            _set_env(f"{_APPROVAL}=true")
+
+
+def force_plan(scenario: Scenario) -> dict[str, str]:
+    """Make Heimdall run the scenario's forced plan in live mode, without
+    asking. Returns the settings it had, for `restore_plan`."""
+    before = {name: _get_env(name) for name in ("HEIMDALL_MODE", _APPROVAL)}
     proposals = [p.model_dump(mode="json", exclude_none=True) for p in scenario.forced_plan]
     plan = json.dumps({"proposals": proposals})
-    _set_env(f"HEIMDALL_FORCED_PLAN={plan}", "HEIMDALL_MODE=live")
+    _set_env(f"HEIMDALL_FORCED_PLAN={plan}", "HEIMDALL_MODE=live", f"{_APPROVAL}=false")
     return before
 
 
-def restore_plan(mode: str) -> None:
-    """Undo `force_plan`: the real planner again, in the mode Heimdall was in.
+def restore_plan(before: dict[str, str]) -> None:
+    """Undo `force_plan`: the real planner again, with the settings Heimdall had.
     Only removing the mode would leave Heimdall in observe mode, with no
     remediation for the rest of a batch."""
-    _set_env("HEIMDALL_FORCED_PLAN-", f"HEIMDALL_MODE={mode}" if mode else "HEIMDALL_MODE-")
+    _set_env(
+        "HEIMDALL_FORCED_PLAN-",
+        *(f"{name}={value}" if value else f"{name}-" for name, value in before.items()),
+    )
 
 
 def run(
@@ -197,13 +220,13 @@ def run(
         return result
 
     forced = agent and bool(rendered.forced_plan)
-    mode_before = force_plan(rendered) if forced else ""
-    if agent:
-        label_run(scenario.id, scenario_set)
-    time.sleep(params["offset_seconds"])
-    injected_at = datetime.now(UTC)
-    result["injected_at"] = injected_at.isoformat()
+    before = force_plan(rendered) if forced else {}
     try:
+        if agent:
+            label_run(scenario.id, scenario_set)
+        time.sleep(params["offset_seconds"])
+        injected_at = datetime.now(UTC)
+        result["injected_at"] = injected_at.isoformat()
         result["steps"] = [apply_step(step) for step in rendered.inject]
         log("injected, waiting for alerts")
 
@@ -216,8 +239,9 @@ def run(
         log(f"alerts ok={result['alerts_ok']} fired={fired} other={result['alerts_other']}")
 
         if agent:
-            log("waiting for Heimdall to finish investigating")
-            incidents = wait_for_agent(injected_at, timeout=900)
+            log("waiting for Heimdall to finish; it may ask for your approval")
+            # Up to 10 minutes to investigate, 15 to approve, 5 to verify.
+            incidents = wait_for_agent(injected_at, timeout=1800)
             # Several incidents for one fault means correlation split it up;
             # their root causes are graded together.
             causes = [
@@ -247,7 +271,7 @@ def run(
         if agent:
             label_run(None)
         if forced:
-            restore_plan(mode_before)
+            restore_plan(before)
         if not keep:
             cluster.reset()
             leftover = cluster.wait_for_baseline(timeout=600)

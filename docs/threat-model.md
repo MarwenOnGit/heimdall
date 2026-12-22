@@ -47,7 +47,7 @@ enforced outside the Heimdall process, by the Kubernetes API server.
 | Admission policy: what an actor patch may contain | API server | **yes** | built |
 | Argo CD project: one source repo, one destination namespace | Argo CD | **yes** | built |
 | Every live write is verified and undone if it did not help | Heimdall | no | built |
-| Approval tokens bound to the exact action and object version | Heimdall | no | built |
+| Approval tokens bound to the exact action and target configuration | Heimdall | no | built |
 | Sync paused before a write that creates drift; Heimdall never merges | Heimdall, then Argo CD | no | built |
 | Admission policy for the Argo CD Application: only automatic sync may be switched | API server | **yes** | built, not yet applied to a cluster |
 | Signed audit anchors in a separate git repo | Signing key, git history | **yes** (tampering is detectable) | built |
@@ -67,7 +67,7 @@ Secrets, delete anything, or act outside the workload namespace.
 
 | Threat | Mitigation | Tested by |
 |---|---|---|
-| Spoofing: forged alert opens an incident and steers actions | Bearer token; NetworkPolicy allows only Alertmanager; every alert is re-confirmed against Prometheus, so a valid token alone is not enough | `test_api.py` (401 cases, `test_forged_alert_with_valid_token_opens_nothing`); NetworkPolicy checked by hand in M1 |
+| Spoofing: forged alert opens an incident and steers actions | Bearer token; NetworkPolicy allows only Alertmanager, Prometheus and Gitea; every alert is re-confirmed against Prometheus, so a valid token alone is not enough | `test_api.py` (401 cases, `test_forged_alert_with_valid_token_opens_nothing`); NetworkPolicy checked by hand in M1 |
 | Tampering: label values crafted to break out of the confirmation query | Label values are escaped into the PromQL selector | `test_label_values_cannot_break_out_of_the_selector` |
 | Denial of service: alert flood | Alerts for one cause are grouped into one incident; flapping alerts are marked and stay in one incident | `test_incidents.py` |
 | Elevation: starting without a token | The service refuses to start with an empty token | `test_refuses_to_start_without_a_token` |
@@ -103,8 +103,9 @@ keep the important ones out in the first place.
 | Change between policy check and execution | Writes carry the `resourceVersion` the policy saw; the API server refuses if it moved | `test_change_since_the_policy_check_is_a_conflict` |
 | An action applied twice after a restart | Idempotency key per incident and action | `test_the_same_action_is_never_applied_twice` |
 | Runaway agent | Kill switch read before every action; at most three writes per incident; no repeat within ten minutes | `test_frozen_heimdall_touches_nothing`, `test_fourth_write_in_an_incident_is_denied` |
-| Approval reused for a different action, or forged | Tokens are an HMAC over the approval id, the hash of the exact action, the object version and the expiry; single use; 15 minute expiry | `test_approvals.py`, `test_i03_*` |
-| Approval given, then the target changes | The policy runs again after approval on fresh state; a changed object version voids the approval | `test_pipeline.py` (approval tests) |
+| Approval reused for a different action, or forged | Tokens are an HMAC over the approval id, the hash of the exact action, the target's configuration and the expiry; single use; 15 minute expiry | `test_approvals.py`, `test_i03_*` |
+| Approval given, then the target changes | The policy runs again after approval on fresh state; a changed configuration (`uid` and `generation`) voids the approval. Status changes do not: a crash-looping pod would void every approval | `test_pipeline.py` (approval tests) |
+| Heimdall changes something under the hands of the person working on it | Taking over an incident sets the kill switch until the last taken incident is closed. Heimdall can never close an incident it handed over | `test_handover.py` |
 | A link preview approves by fetching the URL | `GET` only shows the request; deciding needs a `POST` with the token | `test_api.py` |
 | A fix makes things worse or does nothing | Recovery is checked with PromQL and pod readiness; if it does not hold within the timeout the action is undone and the incident escalated | `test_pipeline.py` (undo tests), `test_s15.py` |
 | Argo CD re-applies the broken state after a mitigation | Automatic sync is paused before the write; no pause, no write. Sync resumes only when the pull request is merged or the action is undone | `test_gitops.py`, `test_live_rollback_pauses_sync_then_opens_the_reconciling_pr` |
@@ -126,6 +127,19 @@ until the list is updated. The tests would not catch that on their own.
 | Tampering: the log is truncated | The anchored row is missing | `test_truncated_log_fails_against_anchors` |
 | Spoofing: forged anchor | Ed25519 signature check | `test_anchor_signed_by_another_key_is_rejected` |
 | Repudiation | The postmortem is generated from this log only, and every timeline line carries the sequence number of its event | `test_every_timeline_line_points_at_a_real_audit_event` |
+
+### Console and git webhook
+
+| Threat | Mitigation | Tested by |
+|---|---|---|
+| Spoofing: another website makes the operator's browser approve something | The page listens on 127.0.0.1 only, checks the `Host` header (DNS rebinding), and refuses any change without a header that only its own scripts can send | `test_another_website_can_neither_read_nor_act` |
+| Tampering: hostile text (a log line, a commit message) runs as code in the page | Everything is inserted as text, and the content security policy allows no inline script and nothing from elsewhere | `test_the_page_may_not_load_or_be_framed_by_anything_else`; checked by hand with a script tag in tool output |
+| Elevation: input breaks out into a query or a command | Names are checked against a pattern, search text is quoted into LogQL, commands run without a shell | `test_odd_input_never_reaches_the_cluster`, `test_log_lines_are_searched_as_text_and_redacted` |
+| Information disclosure: the approval token or the API key reaches the page or the webhook log | The token is made in the pod and never printed; stored messages are redacted; a stored key is never sent to a new address | `test_deciding_goes_through_the_running_server_and_prints_no_token`, `test_notifications_are_recorded_without_the_approval_token`, `test_the_stored_key_is_never_sent_to_a_new_address` |
+| Spoofing: a forged push is shown to the operator | Gitea signs each delivery (HMAC); without the secret there is no endpoint. A push is only shown, never acted on | `test_an_unsigned_or_forged_push_is_refused` |
+
+Accepted risk: anyone who can run programs as the operator on that machine can
+use the console. They could use the operator's `kubectl` just as well.
 
 ### Reports and notifications
 

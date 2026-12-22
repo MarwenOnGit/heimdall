@@ -83,6 +83,11 @@ class Postmortem(BaseModel):
     diagnosed_at: datetime | None = None
     mitigated_at: datetime | None = None
     closed_at: datetime | None = None
+    # Set when a person took the incident over, and when one closed it.
+    owner: str | None = None
+    taken_over_at: datetime | None = None
+    resolved_by: str | None = None
+    resolution: str | None = None
     last_reason: str = ""
     dry_run: bool = False
     root_causes: list[RootCause] = []
@@ -195,7 +200,15 @@ def build(incident_id: str, events: Iterable[AuditEvent]) -> Postmortem:
                 out.setdefault("mitigated_at", when)
             if state in (S.RESOLVED, S.ESCALATED, S.FAILED):
                 out["closed_at"] = when
-            note(event, f"{p.get('from') or 'new'} -> {state}: {p.get('reason', '')}")
+            who = ""
+            if p.get("by"):
+                out.update(resolved_by=p["by"], resolution=p.get("reason", ""))
+                who = f" (by {p['by']})"
+            note(event, f"{p.get('from') or 'new'} -> {state}: {p.get('reason', '')}{who}")
+
+        elif kind == EventType.TAKEN_OVER:
+            out.update(owner=p.get("by"), taken_over_at=when)
+            note(event, f"taken over by {p.get('by')}")
 
         elif kind == EventType.TOOL_CALL:
             stats.tool_calls += 1
@@ -301,7 +314,8 @@ def build(incident_id: str, events: Iterable[AuditEvent]) -> Postmortem:
     drifted = [
         a for a in actions if a.type in _DRIFT_CREATING and a.status == "executed" and not a.undone
     ]
-    if drifted and state is S.RESOLVED:
+    reconciled = state is S.RESOLVED and "resolved_by" not in out
+    if drifted and reconciled:
         drift = "reconciled: the pull request was merged and automatic sync is on again"
     elif drifted:
         drift = (
@@ -320,7 +334,7 @@ def build(incident_id: str, events: Iterable[AuditEvent]) -> Postmortem:
         )
     if state is S.ESCALATED:
         follow_ups.append(f"A human has to take over: {out.get('last_reason', '')}")
-    if drifted and state is not S.RESOLVED:
+    if drifted and not reconciled:
         where = ", ".join(pull_requests) or "no pull request was opened; fix git by hand"
         follow_ups.append(f"Review and merge the reconciling pull request ({where}).")
     if out["dry_run"]:
@@ -387,6 +401,11 @@ def _time(moment: datetime | None) -> str:
 
 
 def _summary_rows(pm: Postmortem) -> list[tuple[str, str]]:
+    people = []
+    if pm.owner:
+        people.append(("Taken over", f"{pm.owner}, {_time(pm.taken_over_at)}"))
+    if pm.resolved_by:
+        people += [("Resolved by", pm.resolved_by), ("What was done", pm.resolution or "-")]
     return [
         ("Incident", pm.incident_id),
         ("State", f"{pm.state}{' (dry run)' if pm.dry_run else ''}"),
@@ -395,6 +414,7 @@ def _summary_rows(pm: Postmortem) -> list[tuple[str, str]]:
         ("Diagnosed", f"{_time(pm.diagnosed_at)} (+{_duration(pm.seconds_to(pm.diagnosed_at))})"),
         ("Mitigated", f"{_time(pm.mitigated_at)} (+{_duration(pm.seconds_to(pm.mitigated_at))})"),
         ("Closed", f"{_time(pm.closed_at)} (+{_duration(pm.seconds_to(pm.closed_at))})"),
+        *people,
     ]
 
 

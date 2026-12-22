@@ -165,13 +165,33 @@ class ActionStore:
 
     def frozen(self) -> bool:
         row = self._conn.execute("SELECT value FROM settings WHERE key = 'frozen'").fetchone()
-        return row is not None and row["value"] == "true"
+        return row is not None and row["value"] != "false"
 
     def set_frozen(self, frozen: bool) -> None:
+        self._set_freeze("true" if frozen else "false")
+
+    def hold(self) -> bool:
+        """Freeze while a person works on an incident. Says whether this
+        changed anything: an operator's own freeze stays theirs."""
+        if self.frozen():
+            return False
+        self._set_freeze("takeover")
+        return True
+
+    def release(self) -> bool:
+        """Lift a freeze made by `hold`, once nobody holds an incident."""
+        lifted = self._conn.execute(
+            "UPDATE settings SET value = 'false' WHERE key = 'frozen' AND value = 'takeover'"
+            " AND NOT EXISTS (SELECT 1 FROM handovers h JOIN incidents i ON i.id = h.incident_id"
+            " WHERE i.state = 'escalated')"
+        )
+        return lifted.rowcount == 1
+
+    def _set_freeze(self, value: str) -> None:
         self._conn.execute(
             "INSERT INTO settings (key, value) VALUES ('frozen', ?)"
             " ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            ("true" if frozen else "false",),
+            (value,),
         )
 
 

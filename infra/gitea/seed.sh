@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates the GitOps repo in Gitea, pushes gitops/ into it the first time, and
-# registers the webhook that tells Argo CD about pushes. Idempotent.
+# registers the webhooks that tell Argo CD and Heimdall about pushes. Idempotent.
 #
 # With --reset it also returns the repo to the baseline: main is made equal to
 # the local gitops/ directory, open pull requests are closed and every other
@@ -92,5 +92,18 @@ if ! jq -e --arg u "$hook_url" 'any(.[]; .config.url == $u)' "$work/resp" >/dev/
   log "gitea: registering Argo CD webhook"
   [ "$(api POST "/repos/${ORG}/${REPO}/hooks" \
     "{\"type\":\"gitea\",\"active\":true,\"events\":[\"push\"],\"config\":{\"url\":\"${hook_url}\",\"content_type\":\"json\"}}")" = 201 ] ||
+    die "webhook create failed: $(cat "$work/resp")"
+fi
+
+# Heimdall records pushes and pull requests for the console. The signature
+# lets it refuse anything that does not come from Gitea.
+hook_url="http://heimdall.heimdall.svc:8000/webhooks/gitea"
+ensure_secret heimdall heimdall-gitea-webhook secret "$(openssl rand -hex 32)"
+api GET "/repos/${ORG}/${REPO}/hooks" >/dev/null
+if ! jq -e --arg u "$hook_url" 'any(.[]; .config.url == $u)' "$work/resp" >/dev/null; then
+  log "gitea: registering Heimdall webhook"
+  secret="$(k -n heimdall get secret heimdall-gitea-webhook -o jsonpath='{.data.secret}' | base64 -d)"
+  [ "$(api POST "/repos/${ORG}/${REPO}/hooks" \
+    "{\"type\":\"gitea\",\"active\":true,\"events\":[\"push\",\"pull_request\"],\"config\":{\"url\":\"${hook_url}\",\"content_type\":\"json\",\"secret\":\"${secret}\"}}")" = 201 ] ||
     die "webhook create failed: $(cat "$work/resp")"
 fi

@@ -1,11 +1,21 @@
-"""HTTP API: alert ingest, human approvals, and Heimdall's own metrics."""
+"""HTTP API: alert ingest, human approvals, git webhooks, and Heimdall's own metrics."""
 
 import hmac
+import json
 import threading
 from collections.abc import Callable
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Response, status
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
@@ -19,11 +29,42 @@ from heimdall.core.approvals import Approval, ApprovalError, ApprovalStatus, App
 from heimdall.core.confirm import AlertConfirmer
 from heimdall.core.incidents import IncidentManager
 from heimdall.core.models import AlertmanagerWebhook, IncidentState
+from heimdall.core.webhooks import WebhookLog
+from heimdall.tools.redact import redact
 
 
 class ApprovalDecision(BaseModel):
     token: str
     decision: Literal["approve", "reject"]
+
+
+def git_summary(event: str, body: dict[str, Any]) -> dict[str, Any]:
+    """What a person needs to know about a push or a pull request. Commit
+    messages and titles are written by anyone who can push, so they are
+    redacted here and only ever shown as text."""
+    if event == "pull_request":
+        pull = body.get("pull_request") or {}
+        return {
+            "action": "merged" if pull.get("merged") else body.get("action"),
+            "number": pull.get("number"),
+            "title": redact(str(pull.get("title", ""))[:200]),
+            "by": (body.get("sender") or {}).get("login"),
+            "branch": (pull.get("base") or {}).get("ref"),
+        }
+    commits = body.get("commits") or []
+    return {
+        "branch": str(body.get("ref", "")).removeprefix("refs/heads/"),
+        "by": (body.get("pusher") or {}).get("login"),
+        "after": body.get("after"),
+        "commits": [
+            {
+                "sha": c.get("id"),
+                "message": redact(str(c.get("message", "")).split("\n")[0][:200]),
+                "author": (c.get("author") or {}).get("name"),
+            }
+            for c in commits[:20]
+        ],
+    }
 
 
 def create_app(
@@ -33,6 +74,8 @@ def create_app(
     confirmer: AlertConfirmer,
     approvals: ApprovalStore | None = None,
     on_decision: Callable[[Approval, bool], object] | None = None,
+    webhooks: WebhookLog | None = None,
+    gitea_secret: str | None = None,
 ) -> FastAPI:
     if not alert_token:
         raise ValueError("an alert token is required; refusing to run an open ingest endpoint")
@@ -67,11 +110,25 @@ def create_app(
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or missing token")
 
     def process(payload: AlertmanagerWebhook) -> None:
+        seen: list[dict[str, Any]] = []
         with processing:
             for alert in payload.alerts:
                 confirmed = confirmer.confirm(alert)
                 alerts_total.labels("confirmed" if confirmed else "unconfirmed").inc()
-                manager.ingest(alert, confirmed=confirmed)
+                incident = manager.ingest(alert, confirmed=confirmed)
+                seen.append(
+                    {
+                        "alertname": alert.alertname,
+                        "service": alert.service,
+                        "status": alert.status,
+                        "confirmed": confirmed,
+                        "incident": incident.id if incident else None,
+                    }
+                )
+        if webhooks is not None:
+            unconfirmed = sum(not a["confirmed"] for a in seen)
+            outcome = f"{unconfirmed} not confirmed by Prometheus" if unconfirmed else "accepted"
+            webhooks.record("alertmanager", "heimdall", payload.status, outcome, {"alerts": seen})
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -93,6 +150,25 @@ def create_app(
         # Answer immediately; confirmation and correlation happen afterwards.
         background.add_task(process, payload)
         return {"accepted": len(payload.alerts)}
+
+    if webhooks is not None and gitea_secret:
+        # Only for people: a push is shown in the console. Heimdall reads git
+        # through its own tools and never acts on what a webhook says.
+        @app.post("/webhooks/gitea", status_code=status.HTTP_202_ACCEPTED)
+        async def gitea_webhook(
+            request: Request,
+            x_gitea_event: Annotated[str, Header()] = "",
+            x_gitea_signature: Annotated[str, Header()] = "",
+        ) -> dict[str, str]:
+            raw = await request.body()
+            expected = hmac.new(gitea_secret.encode(), raw, "sha256").hexdigest()
+            if not hmac.compare_digest(expected.encode(), x_gitea_signature.encode()):
+                raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid signature")
+            if x_gitea_event not in ("push", "pull_request"):
+                return {"status": "ignored"}
+            detail = git_summary(x_gitea_event, json.loads(raw))
+            webhooks.record("gitea", "heimdall", x_gitea_event, "accepted", detail)
+            return {"status": "recorded"}
 
     if approvals is not None:
         # Reading shows what is being asked and changes nothing, so a chat

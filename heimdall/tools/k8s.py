@@ -19,6 +19,23 @@ MESH_CONTAINERS = {"linkerd-proxy", "linkerd-init"}
 PLUMBING_VOLUMES = ("kube-api-access-", "linkerd-")
 
 
+def app_container(deployment: dict[str, Any], name: str | None) -> dict[str, Any] | None:
+    """The container of a Deployment that `name` means, mesh containers aside.
+
+    A model may give the Deployment's name instead of the container's. With
+    one container there is no doubt which it meant; with several there is,
+    and the answer is None.
+    """
+    containers: list[dict[str, Any]] = [
+        c
+        for c in deployment["spec"]["template"]["spec"]["containers"]
+        if c["name"] not in MESH_CONTAINERS
+    ]
+    if containers and (name is None or len(containers) == 1):
+        return containers[0]
+    return next((c for c in containers if c["name"] == name), None)
+
+
 def _age(timestamp: str | None, now: datetime) -> str:
     if not timestamp:
         return "?"
