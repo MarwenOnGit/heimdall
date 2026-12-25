@@ -1,7 +1,21 @@
 # Next steps
 
-Handover note, last updated on 2026-12-22. Read this first when picking the
+Handover note, last updated on 2026-12-24. Read this first when picking the
 project up again.
+
+## Cluster restart (2026-12-24)
+
+Started from `docker stop` with `docker start` (nodes, registry, caches),
+`kind export kubeconfig --name heimdall`, `make reset && make up`: clean, no
+manual fixes. Console checked in a browser: incidents, services, logs and
+simulations show live data. The restart itself opened four incidents
+(`inc_2026_12_24_0001` to `0004`); they are noise, not faults.
+
+**Found, not fixed:** the `revisions` thread dies if cluster DNS is not up
+when Heimdall starts. `RevisionWatcher._loop` catches `OSError`, but
+`httpx.ConnectError` is not one. Nothing is recorded in
+`revision_availability` until the pod restarts, so the healthy minutes in
+`get_rollout_history` go stale. Fix: also catch `httpx.HTTPError`.
 
 ## Web console (2026-12-22, run on the cluster once)
 
